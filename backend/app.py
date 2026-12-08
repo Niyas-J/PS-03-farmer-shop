@@ -56,6 +56,7 @@ class Equipment(db.Model):
     bookings = db.relationship('Booking', backref='equipment', lazy='dynamic')
     
     def to_dict(self):
+        owner = self.owner
         return {
             'id': self.id,
             'name': self.name,
@@ -68,6 +69,13 @@ class Equipment(db.Model):
             'available': self.available,
             'image': self.image_url,
             'features': self.features or [],
+            'ownerId': self.owner_id,
+            'ownerName': owner.name if owner else 'Local Farmer',
+            'ownerPhone': owner.phone if owner else '',
+            'ownerWhatsapp': owner.whatsapp_number if owner else '',
+            'ownerLocation': owner.village if owner else self.location,
+            'ownerCrops': owner.crops if owner else '',
+            'ownerVerified': bool(owner.verified) if owner else False,
         }
 
 
@@ -79,6 +87,10 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     phone = db.Column(db.String(20))
+    whatsapp_number = db.Column(db.String(20))
+    village = db.Column(db.String(200), default='Dakshina Kannada')
+    crops = db.Column(db.String(200), default='Arecanut, Paddy')
+    verified = db.Column(db.Boolean, default=True)
     role = db.Column(db.String(20), default='farmer')  # 'farmer' or 'owner'
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
@@ -92,7 +104,12 @@ class User(db.Model):
             'name': self.name,
             'email': self.email,
             'phone': self.phone,
+            'whatsappNumber': self.whatsapp_number,
+            'village': self.village,
+            'crops': self.crops,
+            'verified': self.verified,
             'role': self.role,
+            'equipmentCount': self.equipment.count(),
         }
 
 
@@ -116,12 +133,16 @@ class Booking(db.Model):
     
     def to_dict(self):
         eq = Equipment.query.get(self.equipment_id)
+        owner = eq.owner if eq else None
         return {
             'id': self.id,
             'equipmentId': self.equipment_id,
             'equipmentName': eq.name if eq else 'Unknown',
             'equipmentImage': eq.image_url if eq else '',
+            'ownerName': owner.name if owner else 'Local Farmer',
+            'ownerPhone': owner.phone if owner else '',
             'customerName': self.customer_name,
+            'customerPhone': self.customer_phone,
             'date': self.booking_date.isoformat(),
             'startTime': self.start_time,
             'duration': self.duration_hours,
@@ -129,6 +150,52 @@ class Booking(db.Model):
             'totalPrice': self.total_price,
             'location': self.pickup_location,
         }
+
+
+# =============================================================================
+# API Routes - Farmers
+# =============================================================================
+
+@app.route('/api/farmers', methods=['GET'])
+def get_farmers():
+    """Return all registered real farmers."""
+    farmers = User.query.order_by(User.created_at.asc()).all()
+    return jsonify([f.to_dict() for f in farmers])
+
+
+@app.route('/api/farmers', methods=['POST'])
+def create_farmer():
+    """Register a new farmer in the database."""
+    data = request.get_json() or {}
+    name = (data.get('name') or '').strip()
+    phone = (data.get('phone') or '').strip()
+    village = (data.get('village') or 'Dakshina Kannada').strip()
+    crops = (data.get('crops') or 'Arecanut, Paddy').strip()
+    if not name or not phone:
+        return jsonify({'error': 'Name and phone are required'}), 400
+
+    digits = ''.join(ch for ch in phone if ch.isdigit())[-10:]
+    if len(digits) != 10:
+        return jsonify({'error': 'Valid 10-digit phone number is required'}), 400
+
+    email = data.get('email') or f'{digits}@farmers.agrirent.in'
+    existing = User.query.filter(db.or_(User.phone.ilike(f'%{digits}%'), User.email == email)).first()
+    if existing:
+        return jsonify(existing.to_dict()), 200
+
+    farmer = User(
+        name=name,
+        email=email,
+        phone=f'+91 {digits[:5]} {digits[5:]}',
+        whatsapp_number=f'91{digits}',
+        village=village,
+        crops=crops,
+        verified=True,
+        role='owner',
+    )
+    db.session.add(farmer)
+    db.session.commit()
+    return jsonify(farmer.to_dict()), 201
 
 
 # =============================================================================
@@ -359,10 +426,30 @@ def create_booking():
     if existing_booking:
         return jsonify({'error': 'Equipment is already booked for this date'}), 409
     
+    # Resolve or create a User record so foreign key constraint holds
+    user_id = data.get('userId')
+    if not user_id or not User.query.get(user_id):
+        digits = ''.join(ch for ch in str(data['phone']) if ch.isdigit())[-10:]
+        matched_user = User.query.filter(User.phone.ilike(f'%{digits}%')).first() if digits else None
+        if matched_user:
+            user_id = matched_user.id
+        else:
+            new_user = User(
+                name=data['name'],
+                email=f"{digits or uuid.uuid4().hex[:8]}@farmers.agrirent.in",
+                phone=data['phone'],
+                whatsapp_number=f"91{digits}" if len(digits) == 10 else data['phone'],
+                village=data.get('location') or equipment.location,
+                role='farmer',
+            )
+            db.session.add(new_user)
+            db.session.flush()
+            user_id = new_user.id
+
     # Create the booking
     booking = Booking(
         equipment_id=data['equipmentId'],
-        user_id=data.get('userId', 'guest'),
+        user_id=user_id,
         booking_date=booking_date,
         start_time=data['startTime'],
         duration_hours=data['duration'],
@@ -543,66 +630,301 @@ def init_db():
     db.create_all()
     
     # Check if data already exists
-    if Equipment.query.first():
+    if User.query.first() and Equipment.query.first():
         return
-    
-    # Sample equipment
-    sample_equipment = [
-        Equipment(
-            name="John Deere 6M Series Tractor",
-            category="tractor",
-            price_per_hour=75,
-            price_per_day=450,
-            rating=4.9,
-            reviews_count=128,
-            location="Greenfield Farm, Iowa",
-            available=True,
-            image_url="https://images.unsplash.com/photo-1605002255096-5e07de85e1c1?w=800",
-            features=["140 HP", "4WD", "GPS Ready"],
+
+    real_farmers = [
+        User(
+            id="farmer-haneef",
+            name="Haneef SM",
+            email="9164401710@farmers.agrirent.in",
+            phone="+91 91644 01710",
+            whatsapp_number="919164401710",
+            village="Sullia, Dakshina Kannada",
+            crops="Arecanut, Coconut, Rubber",
+            verified=True,
+            role="owner",
         ),
-        Equipment(
-            name="Case IH Combine Harvester",
-            category="harvester",
-            price_per_hour=150,
-            price_per_day=900,
-            rating=4.8,
-            reviews_count=89,
-            location="Prairie Valley, Nebraska",
-            available=True,
-            image_url="https://images.unsplash.com/photo-1598977123118-4e30ba3c4f5b?w=800",
-            features=["Large Capacity", "Auto-Steer", "Yield Monitor"],
+        User(
+            id="farmer-basheer",
+            name="Basheer",
+            email="9847007243@farmers.agrirent.in",
+            phone="+91 98470 07243",
+            whatsapp_number="919847007243",
+            village="Uppala, Kasaragod Border",
+            crops="Coconut, Paddy, Banana",
+            verified=True,
+            role="owner",
         ),
-        Equipment(
-            name="Precision Seed Drill",
-            category="seeder",
-            price_per_hour=45,
-            price_per_day=280,
-            rating=4.7,
-            reviews_count=56,
-            location="Harvest Hills, Kansas",
-            available=True,
-            image_url="https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=800",
-            features=["24 Row", "Variable Rate", "GPS Mapping"],
+        User(
+            id="farmer-visvanath",
+            name="VISVANATH RAV",
+            email="9448141455@farmers.agrirent.in",
+            phone="+91 94481 41455",
+            whatsapp_number="919448141455",
+            village="Puttur, Dakshina Kannada",
+            crops="Arecanut, Black Pepper, Cocoa",
+            verified=True,
+            role="owner",
         ),
-        Equipment(
-            name="Self-Propelled Sprayer",
-            category="sprayer",
-            price_per_hour=85,
-            price_per_day=520,
-            rating=4.6,
-            reviews_count=42,
-            location="Sunny Acres, California",
-            available=False,
-            image_url="https://images.unsplash.com/photo-1625246333195-78d9c38ad449?w=800",
-            features=["1200 Gallon", "90ft Boom", "Auto Section"],
+        User(
+            id="farmer-rkbhat",
+            name="R K Bhat",
+            email="8105709858@farmers.agrirent.in",
+            phone="+91 81057 09858",
+            whatsapp_number="918105709858",
+            village="Vittal, Bantwal",
+            crops="Arecanut, Cashew, Paddy",
+            verified=True,
+            role="owner",
+        ),
+        User(
+            id="farmer-hivarnad",
+            name="hivarnad adike",
+            email="9481023778@farmers.agrirent.in",
+            phone="+91 94810 23778",
+            whatsapp_number="919481023778",
+            village="Hivarnad, Bellare",
+            crops="Arecanut (Adike), Pepper, Cardamom",
+            verified=True,
+            role="owner",
+        ),
+        User(
+            id="farmer-vinkatramana",
+            name="vinkatramana",
+            email="9483923530@farmers.agrirent.in",
+            phone="+91 94839 23530",
+            whatsapp_number="919483923530",
+            village="Subrahmanya, Kadaba",
+            crops="Paddy, Arecanut, Ginger",
+            verified=True,
+            role="owner",
         ),
     ]
-    
+    for farmer in real_farmers:
+        db.session.add(farmer)
+    db.session.flush()
+
+    sample_equipment = [
+        Equipment(
+            id="eq-1",
+            name="Mahindra 575 DI Tractor",
+            category="tractor",
+            price_per_hour=600,
+            price_per_day=3600,
+            rating=4.9,
+            reviews_count=42,
+            location="Sullia, Dakshina Kannada",
+            available=True,
+            image_url="/images/tractor.jpg",
+            features=["45 HP", "Ploughing & Haulage", "Operator Included"],
+            owner_id="farmer-haneef",
+        ),
+        Equipment(
+            id="eq-2",
+            name="Agricultural Diesel Water Pump",
+            category="sprayer",
+            price_per_hour=200,
+            price_per_day=1200,
+            rating=4.8,
+            reviews_count=28,
+            location="Sullia, Dakshina Kannada",
+            available=True,
+            image_url="/images/waterpump.jpg",
+            features=["High Flow", "Diesel Engine", "Irrigation Hose"],
+            owner_id="farmer-haneef",
+        ),
+        Equipment(
+            id="eq-3",
+            name="Mini Farm Transport Vehicle",
+            category="tillage",
+            price_per_hour=400,
+            price_per_day=2400,
+            rating=4.8,
+            reviews_count=35,
+            location="Uppala, Kasaragod Border",
+            available=True,
+            image_url="/images/minitransport.png",
+            features=["1.5 Ton Payload", "Tipping Bed", "Farm Pickup"],
+            owner_id="farmer-basheer",
+        ),
+        Equipment(
+            id="eq-4",
+            name="Heavy-Duty Rotavator",
+            category="tillage",
+            price_per_hour=500,
+            price_per_day=3000,
+            rating=4.7,
+            reviews_count=31,
+            location="Uppala, Kasaragod Border",
+            available=True,
+            image_url="/images/rotavator.jpg",
+            features=["36 Blades", "Paddy Puddling", "Tractor Mounted"],
+            owner_id="farmer-basheer",
+        ),
+        Equipment(
+            id="eq-5",
+            name="John Deere Combine Harvester",
+            category="harvester",
+            price_per_hour=2000,
+            price_per_day=12000,
+            rating=4.9,
+            reviews_count=64,
+            location="Puttur, Dakshina Kannada",
+            available=True,
+            image_url="/images/harvester.jpg",
+            features=["Paddy & Grain", "Trained Operator", "High Yield"],
+            owner_id="farmer-visvanath",
+        ),
+        Equipment(
+            id="eq-6",
+            name="9-Tine Spring Cultivator",
+            category="tillage",
+            price_per_hour=350,
+            price_per_day=2100,
+            rating=4.7,
+            reviews_count=22,
+            location="Puttur, Dakshina Kannada",
+            available=True,
+            image_url="/images/cultivator.jpg",
+            features=["9 Tines", "Soil Aeration", "Inter-Row Weeding"],
+            owner_id="farmer-visvanath",
+        ),
+        Equipment(
+            id="eq-7",
+            name="Agri-Drone Crop Sprayer",
+            category="sprayer",
+            price_per_hour=550,
+            price_per_day=3200,
+            rating=4.9,
+            reviews_count=48,
+            location="Vittal, Bantwal",
+            available=True,
+            image_url="/images/drone.jpg",
+            features=["10L Tank", "GPS Auto-Flight", "Arecanut & Paddy"],
+            owner_id="farmer-rkbhat",
+        ),
+        Equipment(
+            id="eq-8",
+            name="Precision Seed Drill Machine",
+            category="seeder",
+            price_per_hour=450,
+            price_per_day=2600,
+            rating=4.8,
+            reviews_count=26,
+            location="Vittal, Bantwal",
+            available=True,
+            image_url="/images/seed-drill.png",
+            features=["Uniform Spacing", "Fertilizer Box", "Low Seed Waste"],
+            owner_id="farmer-rkbhat",
+        ),
+        Equipment(
+            id="eq-9",
+            name="High-Pressure Arecanut Sprayer",
+            category="sprayer",
+            price_per_hour=300,
+            price_per_day=1800,
+            rating=4.9,
+            reviews_count=53,
+            location="Hivarnad, Bellare",
+            available=True,
+            image_url="/images/sprayer.jpg",
+            features=["High Reach", "Bordeaux Spray", "Motorized Pump"],
+            owner_id="farmer-hivarnad",
+        ),
+        Equipment(
+            id="eq-10",
+            name="Kubota Power Tiller",
+            category="tractor",
+            price_per_hour=400,
+            price_per_day=2400,
+            rating=4.8,
+            reviews_count=39,
+            location="Hivarnad, Bellare",
+            available=True,
+            image_url="/images/powertiller.png",
+            features=["Compact 14 HP", "Terrace Friendly", "Diesel"],
+            owner_id="farmer-hivarnad",
+        ),
+        Equipment(
+            id="eq-11",
+            name="Multi-Crop Thresher Machine",
+            category="harvester",
+            price_per_hour=700,
+            price_per_day=4200,
+            rating=4.8,
+            reviews_count=37,
+            location="Subrahmanya, Kadaba",
+            available=True,
+            image_url="/images/thresher.png",
+            features=["Paddy & Maize", "Clean Grain Output", "High Speed"],
+            owner_id="farmer-vinkatramana",
+        ),
+        Equipment(
+            id="eq-12",
+            name="Swaraj 744 FE Tractor",
+            category="tractor",
+            price_per_hour=650,
+            price_per_day=3900,
+            rating=4.9,
+            reviews_count=51,
+            location="Subrahmanya, Kadaba",
+            available=True,
+            image_url="/images/tractor.jpg",
+            features=["48 HP", "Heavy Tilling", "Trailer Ready"],
+            owner_id="farmer-vinkatramana",
+        ),
+    ]
     for eq in sample_equipment:
         db.session.add(eq)
-    
+
+    today = datetime.utcnow().date()
+    sample_bookings = [
+        Booking(
+            id="bk-1",
+            equipment_id="eq-1",
+            user_id="farmer-basheer",
+            booking_date=today - timedelta(days=2),
+            start_time="07:30",
+            duration_hours=4,
+            pickup_location="Uppala, Kasaragod Border",
+            total_price=2400,
+            status="completed",
+            customer_name="Basheer",
+            customer_phone="+91 98470 07243",
+        ),
+        Booking(
+            id="bk-2",
+            equipment_id="eq-7",
+            user_id="farmer-hivarnad",
+            booking_date=today + timedelta(days=1),
+            start_time="08:00",
+            duration_hours=2,
+            pickup_location="Hivarnad, Bellare",
+            total_price=1100,
+            status="confirmed",
+            customer_name="hivarnad adike",
+            customer_phone="+91 94810 23778",
+        ),
+        Booking(
+            id="bk-3",
+            equipment_id="eq-9",
+            user_id="farmer-vinkatramana",
+            booking_date=today + timedelta(days=2),
+            start_time="09:00",
+            duration_hours=3,
+            pickup_location="Subrahmanya, Kadaba",
+            total_price=900,
+            status="confirmed",
+            customer_name="vinkatramana",
+            customer_phone="+91 94839 23530",
+        ),
+    ]
+    for bk in sample_bookings:
+        db.session.add(bk)
+
     db.session.commit()
-    print("Database initialized with sample data!")
+    print("Database initialized with 6 real farmers, equipment, and bookings!")
 
 
 # =============================================================================

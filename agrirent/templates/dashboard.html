@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard - AgriRent</title>
+    <title>Farmer Dashboard - AgriRent</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -15,52 +14,243 @@
         </a>
         <ul class="nav-links">
             <li><a href="/">Home</a></li>
-            <li><a href="/logout" class="btn-login">Logout ({{ session.user }})</a></li>
+            <li><a href="/dashboard">Dashboard</a></li>
+            <li><a href="/logout" class="btn-login">Logout ({{ farmer.name }})</a></li>
         </ul>
     </nav>
 
     <div class="container">
-        <!-- Dashboard Header -->
-        <h1 style="color: var(--dark-green); margin-bottom: 2rem;">Welcome, {{ session.user }}</h1>
+        <!-- Farmer Profile Banner -->
+        <div class="dashboard-section" style="border-left: 5px solid var(--primary-green);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <span class="hero-badge"><i class="fa-solid fa-circle-check"></i> Verified Farmer Profile</span>
+                    <h1 style="color: var(--dark-green); margin: 6px 0;">{{ farmer.name }}</h1>
+                    <p style="color: var(--text-light); margin: 0;">
+                        <i class="fa-solid fa-phone"></i> {{ farmer.phone }} &nbsp;|&nbsp;
+                        <i class="fa-solid fa-location-dot"></i> {{ farmer.village }} &nbsp;|&nbsp;
+                        <i class="fa-solid fa-seedling"></i> {{ farmer.crops }}
+                    </p>
+                </div>
+                <a href="/" class="btn-primary" style="text-decoration: none;">
+                    <i class="fa-solid fa-store"></i> Browse Marketplace
+                </a>
+            </div>
+        </div>
 
-        <!-- Booking History Section -->
+        <!-- Farmer Stats -->
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">Listed Equipment</div>
+                <div class="stat-value">{{ equipments|length }}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Incoming Bookings</div>
+                <div class="stat-value">{{ incoming_bookings|length }}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Rental Earnings</div>
+                <div class="stat-value">₹{{ total_earnings }}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">My Rentals</div>
+                <div class="stat-value">{{ outgoing_bookings|length }}</div>
+            </div>
+        </div>
+
+        <!-- Add New Equipment Form -->
         <div class="dashboard-section">
-            <h2 style="color: var(--text-dark); margin-bottom: 1rem;">My Booking History</h2>
-            {% if bookings %}
+            <h2 style="color: var(--text-dark); margin-bottom: 1rem;">Add Equipment to Rent Out</h2>
+            <form action="/dashboard/add-equipment" method="POST" class="add-eq-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="eqName">Equipment Name</label>
+                        <input type="text" id="eqName" name="name" placeholder="e.g. Mahindra Rotavator 6ft" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="eqCategory">Category</label>
+                        <select id="eqCategory" name="category" class="filter-select" style="width:100%;">
+                            {% for cat in categories %}
+                            <option value="{{ cat }}">{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="eqPrice">Rate (₹)</label>
+                        <input type="number" id="eqPrice" name="price" min="50" value="500" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="eqUnit">Unit</label>
+                        <select id="eqUnit" name="unit" class="filter-select" style="width:100%;">
+                            <option value="hour">hour</option>
+                            <option value="day">day</option>
+                            <option value="trip">trip</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="eqDesc">Description</label>
+                    <input type="text" id="eqDesc" name="description" placeholder="Describe condition, capacity, and included operator/fuel details">
+                </div>
+                <button type="submit" class="btn-primary">
+                    <i class="fa-solid fa-plus"></i> Publish Equipment
+                </button>
+            </form>
+        </div>
+
+        <!-- My Equipment Inventory -->
+        <div class="dashboard-section">
+            <h2 style="color: var(--text-dark); margin-bottom: 1rem;">My Equipment Inventory</h2>
+            {% if equipments %}
             <div class="table-responsive">
                 <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
                             <th>Equipment</th>
-                            <th>Date</th>
-                            <th>Time</th>
-                            <th>Status/Price</th>
+                            <th>Category</th>
+                            <th>Rate</th>
+                            <th>Status</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for book in bookings %}
+                        {% for eq in equipments %}
                         <tr>
-                            <td>#{{ book.id }}</td>
-                            <td>{{ book.equipment }}</td>
-                            <td>{{ book.date }}</td>
-                            <td>{{ book.time }}</td>
-                            <td><span class="status-available">Confirmed</span><br>₹{{ book.price }}</td>
+                            <td><strong>{{ eq.name }}</strong></td>
+                            <td>{{ eq.category }}</td>
+                            <td>₹{{ eq.price }} / {{ eq.unit }}</td>
+                            <td>
+                                <span id="eq-status-{{ eq.id }}" class="card-status {{ 'status-available' if eq.availability == 'Available' else 'status-booked' }}">
+                                    {{ eq.availability }}
+                                </span>
+                            </td>
+                            <td>
+                                <button class="btn-secondary" onclick="toggleAvailability({{ eq.id }})">
+                                    Toggle Availability
+                                </button>
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             {% else %}
-            <p style="color: var(--text-light); text-align: center; padding: 2rem;">You haven't booked any equipment yet.</p>
+            <p style="color: var(--text-light);">No equipment listed yet. Use the form above to add one.</p>
             {% endif %}
         </div>
 
-        <div style="text-align: center; margin-top: 2rem;">
-            <a href="/" class="btn-primary" style="display: inline-flex; align-items: center; gap: 10px; text-decoration: none;">
-                <i class="fa-solid fa-search"></i> Find More Equipment
-            </a>
+        <!-- Incoming Bookings -->
+        <div class="dashboard-section">
+            <h2 style="color: var(--text-dark); margin-bottom: 1rem;">Bookings for My Equipment</h2>
+            {% if incoming_bookings %}
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Equipment</th>
+                            <th>Booked By</th>
+                            <th>Schedule</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                            <th>Manage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for book in incoming_bookings %}
+                        <tr>
+                            <td>#{{ book.id }}</td>
+                            <td>{{ book.equipment_name }}</td>
+                            <td>
+                                <strong>{{ book.customer_name }}</strong><br>
+                                <a href="tel:{{ book.customer_phone }}" style="color: var(--dark-green); font-size: 0.9rem;">{{ book.customer_phone }}</a>
+                            </td>
+                            <td>{{ book.booking_date }} at {{ book.booking_time }} ({{ book.duration_hours }} {{ book.equipment_unit }})</td>
+                            <td><strong>₹{{ book.total_price }}</strong></td>
+                            <td>
+                                <span id="booking-status-{{ book.id }}" class="card-status {{ 'status-available' if book.status in ['Confirmed', 'Completed'] else 'status-booked' }}">
+                                    {{ book.status }}
+                                </span>
+                            </td>
+                            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                                <button class="btn-secondary" onclick="setBookingStatus({{ book.id }}, 'Completed')">Complete</button>
+                                <button class="btn-danger-sm" onclick="setBookingStatus({{ book.id }}, 'Cancelled')">Cancel</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="color: var(--text-light); text-align: center; padding: 1.5rem;">No incoming bookings yet.</p>
+            {% endif %}
+        </div>
+
+        <!-- Outgoing Rentals -->
+        <div class="dashboard-section">
+            <h2 style="color: var(--text-dark); margin-bottom: 1rem;">Equipment I Rented</h2>
+            {% if outgoing_bookings %}
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Equipment</th>
+                            <th>Owner Farmer</th>
+                            <th>Schedule</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for book in outgoing_bookings %}
+                        <tr>
+                            <td>#{{ book.id }}</td>
+                            <td>{{ book.equipment_name }}</td>
+                            <td>
+                                <strong>{{ book.owner_name }}</strong><br>
+                                <a href="tel:{{ book.owner_phone }}" style="color: var(--dark-green); font-size: 0.9rem;">{{ book.owner_phone }}</a>
+                            </td>
+                            <td>{{ book.booking_date }} at {{ book.booking_time }}</td>
+                            <td><strong>₹{{ book.total_price }}</strong></td>
+                            <td><span class="card-status status-available">{{ book.status }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="color: var(--text-light); text-align: center; padding: 1.5rem;">You haven't rented equipment from other farmers yet.</p>
+            {% endif %}
         </div>
     </div>
+
+    <script>
+        async function toggleAvailability(eqId) {
+            const res = await fetch(`/api/equipments/${eqId}/toggle`, { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                const badge = document.getElementById(`eq-status-${eqId}`);
+                badge.textContent = data.availability;
+                badge.className = `card-status ${data.availability === 'Available' ? 'status-available' : 'status-booked'}`;
+            } else {
+                alert(data.message || 'Could not update availability');
+            }
+        }
+
+        async function setBookingStatus(bookingId, status) {
+            const res = await fetch(`/api/bookings/${bookingId}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status })
+            });
+            const data = await res.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.message || 'Failed to update booking status');
+            }
+        }
+    </script>
 </body>
 </html>

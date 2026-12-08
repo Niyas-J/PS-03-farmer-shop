@@ -24,7 +24,10 @@ export interface Booking {
   id: string
   equipmentName: string
   equipmentImage: string
+  ownerName?: string
+  ownerPhone?: string
   customerName: string
+  customerPhone?: string
   date: Date
   startTime: string
   duration: number
@@ -49,15 +52,16 @@ export function BookingsTable({ bookings, onViewBooking, onCancelBooking }: Book
   return (
     <Card className="border-border/50">
       <CardHeader className="pb-4">
-        <CardTitle className="text-lg font-semibold">Recent Bookings</CardTitle>
+        <CardTitle className="text-lg font-semibold">Recent Farmer Bookings</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-[280px]">Equipment</TableHead>
-                <TableHead>Customer</TableHead>
+                <TableHead className="w-[260px]">Equipment</TableHead>
+                <TableHead>Owner Farmer</TableHead>
+                <TableHead>Rented By</TableHead>
                 <TableHead>Date & Time</TableHead>
                 <TableHead>Duration</TableHead>
                 <TableHead>Status</TableHead>
@@ -68,7 +72,7 @@ export function BookingsTable({ bookings, onViewBooking, onCancelBooking }: Book
             <TableBody>
               {bookings.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                     No bookings yet
                   </TableCell>
                 </TableRow>
@@ -85,13 +89,24 @@ export function BookingsTable({ bookings, onViewBooking, onCancelBooking }: Book
                         <span className="font-medium text-foreground">{booking.equipmentName}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-foreground">{booking.customerName}</TableCell>
+                    <TableCell>
+                      <div className="font-medium text-foreground">{booking.ownerName || "Local Farmer"}</div>
+                      {booking.ownerPhone && (
+                        <div className="text-xs text-muted-foreground">{booking.ownerPhone}</div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-foreground">{booking.customerName}</div>
+                      {booking.customerPhone && (
+                        <div className="text-xs text-muted-foreground">{booking.customerPhone}</div>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <div className="text-foreground">{format(booking.date, "MMM d, yyyy")}</div>
                       <div className="text-sm text-muted-foreground">{booking.startTime}</div>
                     </TableCell>
                     <TableCell className="text-foreground">
-                      {booking.duration >= 8 
+                      {booking.duration >= 8
                         ? `${Math.ceil(booking.duration / 8)} day${Math.ceil(booking.duration / 8) > 1 ? 's' : ''}`
                         : `${booking.duration} hr${booking.duration > 1 ? 's' : ''}`
                       }
@@ -102,7 +117,7 @@ export function BookingsTable({ bookings, onViewBooking, onCancelBooking }: Book
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-semibold text-foreground">
-                      ${booking.totalPrice}
+                      ₹{booking.totalPrice}
                     </TableCell>
                     <TableCell>
                       <DropdownMenu>
@@ -117,7 +132,7 @@ export function BookingsTable({ bookings, onViewBooking, onCancelBooking }: Book
                             View Details
                           </DropdownMenuItem>
                           {booking.status === "pending" || booking.status === "confirmed" ? (
-                            <DropdownMenuItem 
+                            <DropdownMenuItem
                               onClick={() => onCancelBooking?.(booking)}
                               className="text-destructive focus:text-destructive"
                             >

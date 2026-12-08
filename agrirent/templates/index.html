@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AgriRent – Smart Farm Equipment Sharing</title>
+    <title>AgriRent – Real Farmer Equipment Sharing</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -17,23 +16,60 @@
         </a>
         <ul class="nav-links">
             <li><a href="/">Home</a></li>
+            <li><a href="#farmers">Farmers</a></li>
             <li><a href="#equipments">Equipments</a></li>
             {% if session.user %}
-                <li><a href="/dashboard">Dashboard</a></li>
+                <li><a href="/dashboard">Farmer Dashboard</a></li>
                 <li><a href="/logout" class="btn-login">Logout ({{ session.user }})</a></li>
             {% else %}
-                <li><a href="/login" class="btn-login">Login</a></li>
+                <li><a href="/login" class="btn-login">Farmer Login</a></li>
             {% endif %}
         </ul>
     </nav>
 
     <div class="container">
         <!-- Hero & Controls Section -->
-        <h1 style="color: var(--dark-green); margin-bottom: 10px;">Find Smart Fariming Equipment Near You</h1>
-        <p style="color: var(--text-light); margin-bottom: 20px;">Rent tractors, harvesters, drones, and more instantly.</p>
+        <div class="hero-banner">
+            <div>
+                <span class="hero-badge"><i class="fa-solid fa-circle-check"></i> Real Farmer Database Connected</span>
+                <h1 style="color: var(--dark-green); margin-bottom: 8px;">Find Farm Equipment Directly From Local Farmers</h1>
+                <p style="color: var(--text-light); margin-bottom: 0;">
+                    Book tractors, harvesters, drones, and sprayers directly from verified farmers with live SQLite storage and instant WhatsApp confirmation.
+                </p>
+            </div>
+            <div class="hero-actions">
+                {% if session.user %}
+                    <a href="/dashboard" class="btn-primary" style="text-decoration:none;"><i class="fa-solid fa-gauge"></i> Manage My Equipment</a>
+                {% else %}
+                    <a href="/login" class="btn-primary" style="text-decoration:none;"><i class="fa-solid fa-user-check"></i> Login as Farmer</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Verified Local Farmers Directory -->
+        <section id="farmers" style="margin-bottom: 2.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem;">
+                <div>
+                    <h2 style="color: var(--text-dark); margin: 0;">Verified Farmers Directory (<span id="farmerCount">{{ farmers|length }}</span>)</h2>
+                    <p style="color: var(--text-light); font-size: 0.92rem; margin: 4px 0 0;">Click any farmer to filter their machinery or contact them directly.</p>
+                </div>
+                <button id="clearFarmerFilterBtn" class="btn-secondary" style="display:none;" onclick="selectFarmerFilter('All')">
+                    <i class="fa-solid fa-rotate-left"></i> Show All Farmers
+                </button>
+            </div>
+            <div class="farmers-grid" id="farmersList">
+                <!-- Populated via JavaScript from /api/farmers -->
+            </div>
+        </section>
 
         <div class="controls-area">
-            <input type="text" id="searchInput" class="search-input" placeholder="Search equipment by name or brand...">
+            <input type="text" id="searchInput" class="search-input" placeholder="Search equipment, farmer name, phone, or village...">
+            <select id="farmerFilter" class="filter-select">
+                <option value="All">All Farmers</option>
+                {% for f in farmers %}
+                <option value="{{ f.id }}">{{ f.name }} ({{ f.phone }})</option>
+                {% endfor %}
+            </select>
             <select id="categoryFilter" class="filter-select">
                 <option value="All">All Categories</option>
                 <option value="Tractors">Tractors</option>
@@ -54,12 +90,12 @@
         <!-- Equipment Grid -->
         <h2 id="equipments" style="margin-top: 2rem; color: var(--text-dark);">Available Equipment</h2>
         <div class="equipment-grid" id="equipmentList" style="margin-bottom: 3rem;">
-            <!-- Populated via JavaScript -->
+            <!-- Populated via JavaScript from /api/equipments -->
         </div>
 
         <!-- Real-Time Map -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
-            <h2 style="color: var(--text-dark); margin: 0;">Nearby Equipment Location</h2>
+            <h2 style="color: var(--text-dark); margin: 0;">Nearby Farmer Equipment Map</h2>
             <button class="btn-primary" onclick="requestUserLocation()" style="padding: 0.5rem 1rem;"><i class="fa-solid fa-location-crosshairs"></i> Use My Location</button>
         </div>
         <div class="map-container">
@@ -73,7 +109,7 @@
 
         <!-- Error Alert -->
         <div id="locationAlert" style="display:none; padding:15px; margin-bottom:20px; background-color:#ffeedb; color:#d35400; border-radius:8px; border-left:4px solid #d35400;">
-            <i class="fa-solid fa-triangle-exclamation"></i> Location access denied. Falling back to default location (Bangalore).
+            <i class="fa-solid fa-triangle-exclamation"></i> Location access denied. Falling back to default Karnataka farming region.
         </div>
     </div>
 
@@ -81,35 +117,60 @@
     <div class="modal-overlay" id="bookingModal">
         <div class="modal-content">
             <span class="close-btn" onclick="closeModal()">&times;</span>
-            <h2 id="modalTitle" style="color: var(--dark-green); margin-bottom: 20px;">Book Equipment</h2>
-            
+            <h2 id="modalTitle" style="color: var(--dark-green); margin-bottom: 8px;">Book Equipment</h2>
+            <p id="modalOwnerInfo" style="font-size: 0.92rem; color: var(--text-light); margin-bottom: 16px;"></p>
+
             <div class="form-group">
-                <label for="bookDate">Select Date</label>
-                <input type="date" id="bookDate" required>
+                <label for="customerName">Your Name (Farmer / Renter)</label>
+                <input type="text" id="customerName" value="{{ active_farmer.name if active_farmer else '' }}" placeholder="Enter your full name" required>
             </div>
             <div class="form-group">
-                <label for="bookTime">Select Time Slot</label>
-                <input type="time" id="bookTime" required>
+                <label for="customerPhone">Your Phone Number</label>
+                <input type="tel" id="customerPhone" value="{{ active_farmer.phone if active_farmer else '' }}" placeholder="+91 9XXXXXXXXX" required>
             </div>
-            
-            <p id="modalPrice" style="font-size: 1.2rem; font-weight: bold; margin: 15px 0; color: var(--text-dark);"></p>
-            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="bookDate">Select Date</label>
+                    <input type="date" id="bookDate" required>
+                </div>
+                <div class="form-group">
+                    <label for="bookTime">Select Time Slot</label>
+                    <input type="time" id="bookTime" required>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="bookDuration">Duration (<span id="modalUnitLabel">hours</span>)</label>
+                    <input type="number" id="bookDuration" min="1" max="72" value="2" oninput="updateModalPrice()" required>
+                </div>
+                <div class="form-group">
+                    <label for="bookLocation">Farm Location</label>
+                    <input type="text" id="bookLocation" value="{{ active_farmer.village if active_farmer else '' }}" placeholder="Village / Farm address">
+                </div>
+            </div>
+
+            <p id="modalPrice" style="font-size: 1.15rem; font-weight: bold; margin: 12px 0; color: var(--dark-green);"></p>
+
             <input type="hidden" id="modalEquipmentId">
             <input type="hidden" id="modalEquipmentName">
-            
-            <button class="btn-primary" style="width: 100%; font-size: 1.1rem; padding: 1rem;" onclick="submitBooking()">
-                Confirm Booking & WhatsApp
+            <input type="hidden" id="modalBasePrice">
+            <input type="hidden" id="modalEquipmentUnit">
+            <input type="hidden" id="modalOwnerWhatsapp">
+
+            <button id="confirmBookingBtn" class="btn-primary" style="width: 100%; font-size: 1.05rem; padding: 0.9rem;" onclick="submitBooking()">
+                <i class="fa-brands fa-whatsapp"></i> Confirm Booking & Message Farmer
             </button>
         </div>
     </div>
 
-    <!-- Google Maps API - Replace PUT_YOUR_API_KEY_HERE with actual key -->
-    <!-- Added libraries=geometry for distance calculation and spaces for clustering -->
+    <script>
+        window.INITIAL_FARMERS = {{ farmers | tojson }};
+        window.INITIAL_EQUIPMENTS = {{ equipments | tojson }};
+    </script>
+
+    <!-- Google Maps API -->
     <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDC_x-ZE1ZgJOCfB2_kO7Frp_-x1HQAkzw&libraries=geometry&callback=initApp" async defer></script>
-    
-    <!-- Marker Clusterer UI -->
     <script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
-    
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

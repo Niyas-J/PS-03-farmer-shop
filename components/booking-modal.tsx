@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { CalendarIcon, Clock, MapPin, Loader2, CheckCircle2 } from "lucide-react"
+import { CalendarIcon, Clock, MapPin, Loader2, CheckCircle2, Phone } from "lucide-react"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import type { Equipment } from "./equipment-card"
@@ -55,7 +55,7 @@ const durationOptions = [
 export function BookingModal({ equipment, open, onOpenChange, onSubmit }: BookingModalProps) {
   const [date, setDate] = useState<Date>()
   const [startTime, setStartTime] = useState<string>("")
-  const [duration, setDuration] = useState<number>(1)
+  const [duration, setDuration] = useState<number>(2)
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [pickupLocation, setPickupLocation] = useState("")
@@ -64,8 +64,8 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
 
   if (!equipment) return null
 
-  const totalPrice = duration >= 8 
-    ? Math.ceil(duration / 8) * equipment.pricePerDay 
+  const totalPrice = duration >= 8
+    ? Math.ceil(duration / 8) * equipment.pricePerDay
     : duration * equipment.pricePerHour
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,14 +85,19 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
         location: pickupLocation || equipment.location,
         totalPrice,
       })
+
+      if (equipment.ownerWhatsapp) {
+        const msg = `Namaste ${equipment.ownerName || ""}! I booked your *${equipment.name}* for ${format(date, "yyyy-MM-dd")} at ${startTime} (${duration} hrs, Total ₹${totalPrice}). - ${name} (${phone})`
+        window.open(`https://wa.me/${equipment.ownerWhatsapp}?text=${encodeURIComponent(msg)}`, "_blank")
+      }
+
       setSuccess(true)
       setTimeout(() => {
         setSuccess(false)
         onOpenChange(false)
-        // Reset form
         setDate(undefined)
         setStartTime("")
-        setDuration(1)
+        setDuration(2)
         setName("")
         setPhone("")
         setPickupLocation("")
@@ -114,7 +119,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
             </div>
             <h3 className="text-xl font-semibold text-foreground">Booking Confirmed!</h3>
             <p className="text-muted-foreground text-center">
-              Your booking for {equipment.name} has been successfully placed.
+              Saved booking for {equipment.name} with {equipment.ownerName} ({equipment.ownerPhone}).
             </p>
           </div>
         </DialogContent>
@@ -126,9 +131,9 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-xl">Book Equipment</DialogTitle>
+          <DialogTitle className="text-xl">Book Farmer Equipment</DialogTitle>
           <DialogDescription>
-            Complete the form below to book {equipment.name}
+            Confirm rental directly with {equipment.ownerName || "owner farmer"}
           </DialogDescription>
         </DialogHeader>
 
@@ -142,13 +147,19 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
             />
             <div className="flex-1">
               <h4 className="font-semibold text-foreground">{equipment.name}</h4>
-              <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
+              {equipment.ownerName && (
+                <div className="flex items-center gap-1.5 text-sm text-foreground mt-1">
+                  <Phone className="w-3.5 h-3.5 text-primary" />
+                  <span>{equipment.ownerName} ({equipment.ownerPhone})</span>
+                </div>
+              )}
+              <div className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5">
                 <MapPin className="w-3.5 h-3.5" />
                 {equipment.location}
               </div>
               <div className="flex items-baseline gap-2 mt-2">
-                <span className="font-bold text-primary">${equipment.pricePerHour}/hr</span>
-                <span className="text-sm text-muted-foreground">${equipment.pricePerDay}/day</span>
+                <span className="font-bold text-primary">₹{equipment.pricePerHour}/hr</span>
+                <span className="text-sm text-muted-foreground">₹{equipment.pricePerDay}/day</span>
               </div>
             </div>
           </div>
@@ -175,7 +186,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
                     mode="single"
                     selected={date}
                     onSelect={setDate}
-                    disabled={(date) => date < new Date()}
+                    disabled={(d) => d < new Date(new Date().setHours(0, 0, 0, 0))}
                     initialFocus
                   />
                 </PopoverContent>
@@ -226,21 +237,21 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
           {/* Contact Information */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="name">Full Name</Label>
+              <Label htmlFor="name">Your Name</Label>
               <Input
                 id="name"
-                placeholder="John Doe"
+                placeholder="Farmer / Renter Name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
+              <Label htmlFor="phone">Your Phone Number</Label>
               <Input
                 id="phone"
                 type="tel"
-                placeholder="+1 (555) 000-0000"
+                placeholder="+91 9XXXXXXXXX"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 required
@@ -249,10 +260,10 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="location">Pickup/Delivery Location (Optional)</Label>
+            <Label htmlFor="location">Farm Delivery Location (Optional)</Label>
             <Input
               id="location"
-              placeholder="Your farm address"
+              placeholder="Village / Taluk address"
               value={pickupLocation}
               onChange={(e) => setPickupLocation(e.target.value)}
             />
@@ -268,7 +279,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
             </div>
             <div className="flex justify-between items-center mt-2 pt-2 border-t border-border">
               <span className="font-semibold text-foreground">Total Price</span>
-              <span className="text-2xl font-bold text-primary">${totalPrice}</span>
+              <span className="text-2xl font-bold text-primary">₹{totalPrice}</span>
             </div>
           </div>
 
@@ -278,7 +289,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
             </Button>
             <Button type="submit" disabled={!date || !startTime || !name || !phone || loading}>
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {loading ? "Processing..." : "Confirm Booking"}
+              {loading ? "Saving..." : "Confirm & Message Farmer"}
             </Button>
           </DialogFooter>
         </form>

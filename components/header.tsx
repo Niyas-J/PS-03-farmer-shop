@@ -12,9 +12,10 @@ interface HeaderProps {
   onViewChange: (view: "browse" | "dashboard") => void
   searchQuery: string
   onSearchChange: (query: string) => void
+  onListEquipment?: () => void
 }
 
-export function Header({ currentView, onViewChange, searchQuery, onSearchChange }: HeaderProps) {
+export function Header({ currentView, onViewChange, searchQuery, onSearchChange, onListEquipment }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   return (
@@ -69,7 +70,7 @@ export function Header({ currentView, onViewChange, searchQuery, onSearchChange 
             <Button variant="ghost" size="icon">
               <User className="w-5 h-5" />
             </Button>
-            <Button>List Equipment</Button>
+            <Button onClick={onListEquipment}>List Equipment</Button>
           </div>
 
           {/* Mobile Menu Button */}
@@ -121,7 +122,7 @@ export function Header({ currentView, onViewChange, searchQuery, onSearchChange 
           >
             Dashboard
           </Button>
-          <Button className="w-full">List Equipment</Button>
+          <Button className="w-full" onClick={() => { onListEquipment?.(); setMobileMenuOpen(false); }}>List Equipment</Button>
         </div>
       </div>
     </header>

@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - AgriRent</title>
+    <title>Farmer Login - AgriRent</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
     <nav class="navbar">
@@ -13,23 +14,76 @@
         </a>
         <ul class="nav-links">
             <li><a href="/">Home</a></li>
-            <li><a href="/login" class="btn-login">Login</a></li>
+            <li><a href="/login" class="btn-login">Farmer Login</a></li>
         </ul>
     </nav>
 
-    <div class="container auth-container">
-        <div class="auth-card">
-            <h2 class="auth-title">Welcome Farmer</h2>
+    <div class="container auth-container" style="flex-direction: column; gap: 2rem; padding-top: 2rem;">
+        <div class="auth-card" style="max-width: 520px;">
+            <h2 class="auth-title"><i class="fa-solid fa-user-check"></i> Farmer Login</h2>
+            <p style="text-align:center; color: var(--text-light); font-size: 0.92rem; margin-bottom: 1.2rem;">
+                Sign in with your registered mobile number or farmer name to manage equipment and rental bookings.
+            </p>
+
+            {% if error %}
+            <div style="background: #fdecea; color: #c0392b; padding: 10px 14px; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;">
+                {{ error }}
+            </div>
+            {% endif %}
+
             <form action="/login" method="POST">
+                <input type="hidden" name="action" value="login">
                 <div class="form-group">
-                    <label for="username">Username</label>
-                    <input type="text" id="username" name="username" placeholder="Enter username" required>
+                    <label for="identifier">Registered Phone Number or Name</label>
+                    <input type="text" id="identifier" name="identifier" placeholder="e.g. 9164401710 or Haneef SM" required>
+                </div>
+                <button type="submit" class="btn-primary btn-block" style="width: 100%; border-radius: 6px;">
+                    Login to Farmer Dashboard
+                </button>
+            </form>
+
+            <div style="margin-top: 1.5rem; border-top: 1px solid #eee; padding-top: 1rem;">
+                <p style="font-size: 0.85rem; font-weight: 600; color: var(--text-dark); margin-bottom: 0.6rem;">
+                    Quick Login (Verified Farmers in Database):
+                </p>
+                <div class="quick-login-grid">
+                    {% for f in farmers %}
+                    <form action="/login" method="POST" style="margin:0;">
+                        <input type="hidden" name="action" value="login">
+                        <input type="hidden" name="identifier" value="{{ f.phone_digits }}">
+                        <button type="submit" class="quick-farmer-btn">
+                            <strong>{{ f.name }}</strong>
+                            <span>{{ f.phone }}</span>
+                        </button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="auth-card" style="max-width: 520px;">
+            <h3 style="color: var(--dark-green); margin-bottom: 0.8rem; text-align: center;">New Farmer Registration</h3>
+            <form action="/login" method="POST">
+                <input type="hidden" name="action" value="register">
+                <div class="form-group">
+                    <label for="regName">Farmer Full Name</label>
+                    <input type="text" id="regName" name="name" placeholder="Enter your name" required>
                 </div>
                 <div class="form-group">
-                    <label for="password">Password</label>
-                    <input type="password" id="password" name="password" placeholder="Enter password (any for demo)" required>
+                    <label for="regPhone">10-Digit Mobile Number</label>
+                    <input type="tel" id="regPhone" name="phone" placeholder="e.g. 9876543210" required>
                 </div>
-                <button type="submit" class="btn-primary btn-block" style="margin-top:20px; width: 100%; border-radius: 6px;">Login</button>
+                <div class="form-group">
+                    <label for="regVillage">Village / Taluk</label>
+                    <input type="text" id="regVillage" name="village" placeholder="e.g. Sullia, Dakshina Kannada" required>
+                </div>
+                <div class="form-group">
+                    <label for="regCrops">Main Crops</label>
+                    <input type="text" id="regCrops" name="crops" placeholder="e.g. Arecanut, Paddy, Coconut">
+                </div>
+                <button type="submit" class="btn-secondary" style="width: 100%; padding: 0.8rem;">
+                    Register & Open Dashboard
+                </button>
             </form>
         </div>
     </div>
