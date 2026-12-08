@@ -41,11 +41,11 @@ def current_farmer():
 
 @app.route("/")
 def index():
-    farmers = database.list_farmers()
-    equipments = database.list_equipments()
+    equipments = database.list_equipments(include_owner=False)
+    farmers_count = len(database.list_farmers())
     return render_template(
         "index.html",
-        farmers=farmers,
+        farmers_count=farmers_count,
         equipments=equipments,
         active_farmer=current_farmer(),
     )
@@ -67,7 +67,9 @@ def api_farmers():
         except ValueError as err:
             return jsonify({"success": False, "message": str(err)}), 400
 
-    return jsonify(database.list_farmers())
+    # Keep farmer names and phone numbers private until an item is requested/booked
+    farmers = database.list_farmers()
+    return jsonify({"verifiedFarmersCount": len(farmers)})
 
 
 @app.route("/api/equipments", methods=["GET", "POST"])
@@ -103,10 +105,9 @@ def api_equipments():
         except (ValueError, TypeError) as err:
             return jsonify({"success": False, "message": str(err)}), 400
 
-    farmer_id = request.args.get("farmer_id")
     category = request.args.get("category")
     search = request.args.get("search")
-    return jsonify(database.list_equipments(farmer_id=farmer_id, category=category, search=search))
+    return jsonify(database.list_equipments(category=category, search=search, include_owner=False))
 
 
 @app.route("/api/equipments/<int:equipment_id>/toggle", methods=["POST"])
@@ -146,7 +147,6 @@ def api_update_booking_status(booking_id):
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    farmers = database.list_farmers()
     error = None
 
     if request.method == "POST":
@@ -175,9 +175,9 @@ def login():
                 session["farmer_id"] = farmer["id"]
                 session["farmer_phone"] = farmer["phone"]
                 return redirect(url_for("dashboard"))
-            error = "Farmer not found. Enter a registered phone number (e.g. 9164401710) or farmer name, or register below."
+            error = "Farmer account not found. Enter your registered mobile number or farmer name, or register below."
 
-    return render_template("login.html", farmers=farmers, error=error)
+    return render_template("login.html", error=error)
 
 
 @app.route("/logout")
@@ -192,7 +192,7 @@ def dashboard():
     if not farmer:
         return redirect(url_for("login"))
 
-    my_equipments = database.list_equipments(farmer_id=farmer["id"])
+    my_equipments = database.list_equipments(farmer_id=farmer["id"], include_owner=True)
     incoming_bookings, outgoing_bookings = database.list_bookings_for_farmer(farmer["id"])
     total_earnings = sum(
         b["total_price"] for b in incoming_bookings if b["status"] in ("Confirmed", "Completed")
@@ -273,6 +273,17 @@ def book():
         {
             "success": True,
             "booking": booking,
+            "connection": {
+                "farmerName": booking["owner_name"],
+                "phone": booking["owner_phone"],
+                "whatsappNumber": booking["owner_whatsapp"],
+                "village": booking["owner_village"],
+                "crops": booking["owner_crops"],
+                "experienceYears": booking["owner_experience"],
+                "verified": True,
+                "telUrl": f"tel:{booking['owner_phone']}",
+                "whatsappUrl": whatsapp_url,
+            },
             "whatsapp_number": booking["owner_whatsapp"],
             "whatsapp_url": whatsapp_url,
         }

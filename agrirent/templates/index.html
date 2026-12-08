@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AgriRent – Real Farmer Equipment Sharing</title>
+    <title>AgriRent – Smart Farm Equipment Sharing</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -16,7 +16,6 @@
         </a>
         <ul class="nav-links">
             <li><a href="/">Home</a></li>
-            <li><a href="#farmers">Farmers</a></li>
             <li><a href="#equipments">Equipments</a></li>
             {% if session.user %}
                 <li><a href="/dashboard">Farmer Dashboard</a></li>
@@ -28,48 +27,26 @@
     </nav>
 
     <div class="container">
-        <!-- Hero & Controls Section -->
+        <!-- Hero Section -->
         <div class="hero-banner">
             <div>
-                <span class="hero-badge"><i class="fa-solid fa-circle-check"></i> Real Farmer Database Connected</span>
-                <h1 style="color: var(--dark-green); margin-bottom: 8px;">Find Farm Equipment Directly From Local Farmers</h1>
+                <span class="hero-badge"><i class="fa-solid fa-shield-halved"></i> {{ farmers_count }} Verified Local Owners Ready</span>
+                <h1 style="color: var(--dark-green); margin-bottom: 8px;">Find Smart Farming Equipment Near You</h1>
                 <p style="color: var(--text-light); margin-bottom: 0;">
-                    Book tractors, harvesters, drones, and sprayers directly from verified farmers with live SQLite storage and instant WhatsApp confirmation.
+                    Browse tractors, harvesters, drones, and sprayers. Select the machine you need to unlock direct farmer connection details.
                 </p>
             </div>
             <div class="hero-actions">
                 {% if session.user %}
                     <a href="/dashboard" class="btn-primary" style="text-decoration:none;"><i class="fa-solid fa-gauge"></i> Manage My Equipment</a>
                 {% else %}
-                    <a href="/login" class="btn-primary" style="text-decoration:none;"><i class="fa-solid fa-user-check"></i> Login as Farmer</a>
+                    <a href="/login" class="btn-primary" style="text-decoration:none;"><i class="fa-solid fa-user-check"></i> Farmer Login</a>
                 {% endif %}
             </div>
         </div>
 
-        <!-- Verified Local Farmers Directory -->
-        <section id="farmers" style="margin-bottom: 2.5rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem;">
-                <div>
-                    <h2 style="color: var(--text-dark); margin: 0;">Verified Farmers Directory (<span id="farmerCount">{{ farmers|length }}</span>)</h2>
-                    <p style="color: var(--text-light); font-size: 0.92rem; margin: 4px 0 0;">Click any farmer to filter their machinery or contact them directly.</p>
-                </div>
-                <button id="clearFarmerFilterBtn" class="btn-secondary" style="display:none;" onclick="selectFarmerFilter('All')">
-                    <i class="fa-solid fa-rotate-left"></i> Show All Farmers
-                </button>
-            </div>
-            <div class="farmers-grid" id="farmersList">
-                <!-- Populated via JavaScript from /api/farmers -->
-            </div>
-        </section>
-
         <div class="controls-area">
-            <input type="text" id="searchInput" class="search-input" placeholder="Search equipment, farmer name, phone, or village...">
-            <select id="farmerFilter" class="filter-select">
-                <option value="All">All Farmers</option>
-                {% for f in farmers %}
-                <option value="{{ f.id }}">{{ f.name }} ({{ f.phone }})</option>
-                {% endfor %}
-            </select>
+            <input type="text" id="searchInput" class="search-input" placeholder="Search equipment by name, category, or area...">
             <select id="categoryFilter" class="filter-select">
                 <option value="All">All Categories</option>
                 <option value="Tractors">Tractors</option>
@@ -95,7 +72,7 @@
 
         <!-- Real-Time Map -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
-            <h2 style="color: var(--text-dark); margin: 0;">Nearby Farmer Equipment Map</h2>
+            <h2 style="color: var(--text-dark); margin: 0;">Nearby Equipment Location</h2>
             <button class="btn-primary" onclick="requestUserLocation()" style="padding: 0.5rem 1rem;"><i class="fa-solid fa-location-crosshairs"></i> Use My Location</button>
         </div>
         <div class="map-container">
@@ -113,58 +90,111 @@
         </div>
     </div>
 
-    <!-- Booking Modal -->
+    <!-- Booking & Detailed Farmer Connection Modal -->
     <div class="modal-overlay" id="bookingModal">
         <div class="modal-content">
             <span class="close-btn" onclick="closeModal()">&times;</span>
-            <h2 id="modalTitle" style="color: var(--dark-green); margin-bottom: 8px;">Book Equipment</h2>
-            <p id="modalOwnerInfo" style="font-size: 0.92rem; color: var(--text-light); margin-bottom: 16px;"></p>
 
-            <div class="form-group">
-                <label for="customerName">Your Name (Farmer / Renter)</label>
-                <input type="text" id="customerName" value="{{ active_farmer.name if active_farmer else '' }}" placeholder="Enter your full name" required>
-            </div>
-            <div class="form-group">
-                <label for="customerPhone">Your Phone Number</label>
-                <input type="tel" id="customerPhone" value="{{ active_farmer.phone if active_farmer else '' }}" placeholder="+91 9XXXXXXXXX" required>
-            </div>
-            <div class="form-row">
+            <!-- Step 1: Request Equipment -->
+            <div id="bookingFormSection">
+                <h2 id="modalTitle" style="color: var(--dark-green); margin-bottom: 6px;">Request Equipment</h2>
+                <p style="font-size: 0.92rem; color: var(--text-light); margin-bottom: 16px;">
+                    Confirm the item and schedule you need to receive the owner farmer's direct contact &amp; connection details.
+                </p>
+
                 <div class="form-group">
-                    <label for="bookDate">Select Date</label>
-                    <input type="date" id="bookDate" required>
+                    <label for="customerName">Your Name</label>
+                    <input type="text" id="customerName" value="{{ active_farmer.name if active_farmer else '' }}" placeholder="Enter your full name" required>
                 </div>
                 <div class="form-group">
-                    <label for="bookTime">Select Time Slot</label>
-                    <input type="time" id="bookTime" required>
+                    <label for="customerPhone">Your Phone Number</label>
+                    <input type="tel" id="customerPhone" value="{{ active_farmer.phone if active_farmer else '' }}" placeholder="+91 9XXXXXXXXX" required>
                 </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="bookDate">Select Date</label>
+                        <input type="date" id="bookDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="bookTime">Select Time Slot</label>
+                        <input type="time" id="bookTime" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="bookDuration">Duration (<span id="modalUnitLabel">hours</span>)</label>
+                        <input type="number" id="bookDuration" min="1" max="72" value="2" oninput="updateModalPrice()" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="bookLocation">Your Farm Location</label>
+                        <input type="text" id="bookLocation" value="{{ active_farmer.village if active_farmer else '' }}" placeholder="Village / Farm address">
+                    </div>
+                </div>
+
+                <p id="modalPrice" style="font-size: 1.15rem; font-weight: bold; margin: 12px 0; color: var(--dark-green);"></p>
+
+                <input type="hidden" id="modalEquipmentId">
+                <input type="hidden" id="modalEquipmentName">
+                <input type="hidden" id="modalBasePrice">
+                <input type="hidden" id="modalEquipmentUnit">
+
+                <button id="confirmBookingBtn" class="btn-primary" style="width: 100%; font-size: 1.05rem; padding: 0.9rem;" onclick="submitBooking()">
+                    <i class="fa-solid fa-link"></i> Confirm Item &amp; Connect with Farmer
+                </button>
             </div>
-            <div class="form-row">
-                <div class="form-group">
-                    <label for="bookDuration">Duration (<span id="modalUnitLabel">hours</span>)</label>
-                    <input type="number" id="bookDuration" min="1" max="72" value="2" oninput="updateModalPrice()" required>
+
+            <!-- Step 2: Detailed Farmer Connection (Shown ONLY after confirming needed item) -->
+            <div id="connectionDetailsSection" style="display: none;">
+                <div class="connection-header">
+                    <div class="connection-check"><i class="fa-solid fa-circle-check"></i></div>
+                    <h2 style="color: var(--dark-green); margin: 6px 0 4px;">Farmer Connection Ready</h2>
+                    <p id="connBookingMeta" style="color: var(--text-light); font-size: 0.9rem; margin: 0;"></p>
                 </div>
-                <div class="form-group">
-                    <label for="bookLocation">Farm Location</label>
-                    <input type="text" id="bookLocation" value="{{ active_farmer.village if active_farmer else '' }}" placeholder="Village / Farm address">
+
+                <div class="connection-card">
+                    <div class="owner-row" style="font-size: 1.08rem; margin-bottom: 10px;">
+                        <i class="fa-solid fa-user-check" style="color: var(--dark-green);"></i>
+                        <strong id="connFarmerName"></strong>
+                        <span class="verified-pill">Verified Farmer</span>
+                    </div>
+                    <div class="conn-detail-line">
+                        <i class="fa-solid fa-phone"></i>
+                        <span><strong>Phone:</strong> <a id="connPhoneLink" href="#"></a></span>
+                    </div>
+                    <div class="conn-detail-line">
+                        <i class="fa-solid fa-location-dot"></i>
+                        <span><strong>Location:</strong> <span id="connVillage"></span></span>
+                    </div>
+                    <div class="conn-detail-line">
+                        <i class="fa-solid fa-seedling"></i>
+                        <span><strong>Farm Crops:</strong> <span id="connCrops"></span></span>
+                    </div>
+                    <div class="conn-detail-line">
+                        <i class="fa-solid fa-award"></i>
+                        <span><strong>Experience:</strong> <span id="connExperience"></span></span>
+                    </div>
+                    <div class="conn-detail-line" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #d4efdf;">
+                        <i class="fa-solid fa-receipt"></i>
+                        <span id="connScheduleSummary"></span>
+                    </div>
                 </div>
+
+                <div class="connection-actions">
+                    <a id="connCallBtn" href="#" class="btn-primary" style="text-decoration: none; flex: 1;">
+                        <i class="fa-solid fa-phone-volume"></i> Call Farmer
+                    </a>
+                    <a id="connWhatsappBtn" href="#" target="_blank" rel="noopener" class="btn-whatsapp" style="flex: 1; padding: 0.8rem 1rem;">
+                        <i class="fa-brands fa-whatsapp"></i> WhatsApp Farmer
+                    </a>
+                </div>
+                <button class="btn-secondary" style="width: 100%; margin-top: 10px; padding: 0.75rem;" onclick="closeModal()">
+                    Done
+                </button>
             </div>
-
-            <p id="modalPrice" style="font-size: 1.15rem; font-weight: bold; margin: 12px 0; color: var(--dark-green);"></p>
-
-            <input type="hidden" id="modalEquipmentId">
-            <input type="hidden" id="modalEquipmentName">
-            <input type="hidden" id="modalBasePrice">
-            <input type="hidden" id="modalEquipmentUnit">
-            <input type="hidden" id="modalOwnerWhatsapp">
-
-            <button id="confirmBookingBtn" class="btn-primary" style="width: 100%; font-size: 1.05rem; padding: 0.9rem;" onclick="submitBooking()">
-                <i class="fa-brands fa-whatsapp"></i> Confirm Booking & Message Farmer
-            </button>
         </div>
     </div>
 
     <script>
-        window.INITIAL_FARMERS = {{ farmers | tojson }};
         window.INITIAL_EQUIPMENTS = {{ equipments | tojson }};
     </script>
 

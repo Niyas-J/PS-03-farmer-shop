@@ -3,11 +3,7 @@ import { readStore, writeStore } from "@/lib/farmers-store"
 
 export async function GET() {
   const store = readStore()
-  const farmers = store.farmers.map((f) => ({
-    ...f,
-    equipmentCount: store.equipments.filter((eq) => eq.ownerId === f.id).length,
-  }))
-  return NextResponse.json(farmers)
+  return NextResponse.json({ verifiedFarmersCount: store.farmers.length })
 }
 
 export async function POST(request: Request) {
@@ -25,7 +21,7 @@ export async function POST(request: Request) {
   const store = readStore()
   const existing = store.farmers.find((f) => f.phoneDigits === digits)
   if (existing) {
-    return NextResponse.json(existing)
+    return NextResponse.json({ id: existing.id, name: existing.name, verified: existing.verified })
   }
 
   const newFarmer = {
@@ -41,5 +37,5 @@ export async function POST(request: Request) {
   }
   store.farmers.push(newFarmer)
   writeStore(store)
-  return NextResponse.json(newFarmer, { status: 201 })
+  return NextResponse.json({ id: newFarmer.id, name: newFarmer.name, verified: newFarmer.verified }, { status: 201 })
 }

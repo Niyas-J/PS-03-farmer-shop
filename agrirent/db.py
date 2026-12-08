@@ -133,7 +133,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Tractors",
         "price": 600,
         "unit": "hour",
-        "description": "45 HP heavy-duty farm tractor maintained by Haneef SM for ploughing, tilling, and trailer haulage.",
+        "description": "45 HP heavy-duty farm tractor ready for ploughing, tilling, and trailer haulage.",
         "availability": "Available",
         "image": "/static/tractor.jpg",
         "lat_offset": 0.004,
@@ -157,7 +157,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Mini transport vehicles",
         "price": 400,
         "unit": "trip",
-        "description": "Reliable mini pickup managed by Basheer for transporting harvested coconut, paddy, and manure.",
+        "description": "Reliable mini pickup for transporting harvested coconut, paddy, and manure.",
         "availability": "Available",
         "image": "/static/minitransport.png",
         "lat_offset": 0.003,
@@ -181,7 +181,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Harvesters",
         "price": 2000,
         "unit": "hour",
-        "description": "High-efficiency paddy and grain combine harvester operated by VISVANATH RAV with trained driver.",
+        "description": "High-efficiency paddy and grain combine harvester with trained operator.",
         "availability": "Available",
         "image": "/static/harvester.jpg",
         "lat_offset": 0.002,
@@ -205,7 +205,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Drone sprayers",
         "price": 550,
         "unit": "hour",
-        "description": "10L autonomous agricultural drone operated by R K Bhat for precision arecanut & paddy spraying.",
+        "description": "10L autonomous agricultural drone for precision arecanut & paddy spraying.",
         "availability": "Available",
         "image": "/static/drone.jpg",
         "lat_offset": 0.005,
@@ -229,7 +229,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Sprayers",
         "price": 300,
         "unit": "hour",
-        "description": "Motorized high-reach sprayer from hivarnad adike for Bordeaux mixture & kole roga protection.",
+        "description": "Motorized high-reach sprayer ideal for Bordeaux mixture & kole roga protection.",
         "availability": "Available",
         "image": "/static/sprayer.jpg",
         "lat_offset": 0.003,
@@ -253,7 +253,7 @@ REAL_EQUIPMENTS_SEED = [
         "category": "Threshers",
         "price": 700,
         "unit": "hour",
-        "description": "High-output paddy and grain thresher maintained by vinkatramana for clean, low-loss threshing.",
+        "description": "High-output paddy and grain thresher for clean, low-loss threshing.",
         "availability": "Available",
         "image": "/static/thresher.png",
         "lat_offset": 0.002,
@@ -533,19 +533,21 @@ def create_farmer(name, phone, village, crops="Arecanut, Paddy", experience_year
         conn.close()
 
 
-def list_equipments(farmer_id=None, category=None, search=None):
-    """Return equipments joined with owner farmer info."""
+def list_equipments(farmer_id=None, category=None, search=None, include_owner=False):
+    """Return equipment listings; omit farmer contact details on public browse."""
     conn = get_connection()
     try:
-        sql = """
+        owner_cols = (
+            ", f.name AS farmer_name, f.phone AS farmer_phone, f.whatsapp_number AS farmer_whatsapp, "
+            "f.village AS farmer_village, f.crops AS farmer_crops, f.verified AS farmer_verified"
+            if include_owner
+            else ""
+        )
+        sql = f"""
             SELECT
-                e.*,
-                f.name AS farmer_name,
-                f.phone AS farmer_phone,
-                f.whatsapp_number AS farmer_whatsapp,
-                f.village AS farmer_village,
-                f.crops AS farmer_crops,
-                f.verified AS farmer_verified
+                e.id, e.farmer_id, e.name, e.category, e.price, e.unit,
+                e.description, e.availability, e.image, e.location, e.lat, e.lng, e.created_at
+                {owner_cols}
             FROM equipments e
             JOIN farmers f ON f.id = e.farmer_id
             WHERE 1 = 1
@@ -559,8 +561,8 @@ def list_equipments(farmer_id=None, category=None, search=None):
             params.append(category)
         if search:
             term = f"%{search.strip()}%"
-            sql += " AND (e.name LIKE ? OR e.category LIKE ? OR f.name LIKE ? OR f.phone LIKE ? OR f.village LIKE ?)"
-            params.extend([term, term, term, term, term])
+            sql += " AND (e.name LIKE ? OR e.category LIKE ? OR e.location LIKE ? OR e.description LIKE ?)"
+            params.extend([term, term, term, term])
 
         sql += " ORDER BY e.id ASC"
         rows = conn.execute(sql, params).fetchall()
@@ -685,8 +687,10 @@ def create_booking(equipment_id, customer_name, customer_phone, booking_date, bo
             conn.execute(
                 """
                 SELECT b.*, e.name AS equipment_name, e.category AS equipment_category,
-                       e.unit AS equipment_unit, f.name AS owner_name,
-                       f.phone AS owner_phone, f.whatsapp_number AS owner_whatsapp
+                       e.unit AS equipment_unit, e.price AS equipment_price,
+                       f.name AS owner_name, f.phone AS owner_phone,
+                       f.whatsapp_number AS owner_whatsapp, f.village AS owner_village,
+                       f.crops AS owner_crops, f.experience_years AS owner_experience
                 FROM bookings b
                 JOIN equipments e ON e.id = b.equipment_id
                 JOIN farmers f ON f.id = b.farmer_owner_id

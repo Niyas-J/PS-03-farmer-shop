@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react"
 import { Header } from "@/components/header"
 import { EquipmentCard, type Equipment } from "@/components/equipment-card"
 import { EquipmentFilter } from "@/components/equipment-filter"
-import { BookingModal, type BookingData } from "@/components/booking-modal"
+import { BookingModal, type BookingData, type FarmerConnection } from "@/components/booking-modal"
 import { BookingsTable, type Booking } from "@/components/bookings-table"
 import { StatCard } from "@/components/stats-cards"
 import {
@@ -14,15 +14,10 @@ import {
   Users,
   Sprout,
   ArrowRight,
-  Phone,
-  MapPin,
-  ShieldCheck,
-  MessageCircle,
   Plus,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
@@ -44,19 +39,6 @@ import {
   ResponsiveContainer,
 } from "recharts"
 
-interface FarmerProfile {
-  id: string
-  name: string
-  phone: string
-  phoneDigits: string
-  whatsappNumber: string
-  village: string
-  crops: string
-  experienceYears: number
-  verified: boolean
-  equipmentCount?: number
-}
-
 const revenueData = [
   { month: "Jul", revenue: 12400 },
   { month: "Aug", revenue: 18900 },
@@ -70,20 +52,20 @@ export default function AgriRentPage() {
   const [currentView, setCurrentView] = useState<"browse" | "dashboard">("browse")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState("all")
-  const [selectedFarmerId, setSelectedFarmerId] = useState<string>("all")
   const [selectedEquipment, setSelectedEquipment] = useState<Equipment | null>(null)
   const [bookingModalOpen, setBookingModalOpen] = useState(false)
   const [listModalOpen, setListModalOpen] = useState(false)
 
-  const [farmers, setFarmers] = useState<FarmerProfile[]>([])
+  const [verifiedFarmersCount, setVerifiedFarmersCount] = useState(6)
   const [equipments, setEquipments] = useState<Equipment[]>([])
   const [bookings, setBookings] = useState<Booking[]>([])
 
-  // List Equipment modal state
-  const [newOwnerId, setNewOwnerId] = useState("")
+  // List Equipment modal state (authenticated by registered farmer phone)
+  const [ownerPhone, setOwnerPhone] = useState("")
   const [newEqName, setNewEqName] = useState("")
   const [newEqCategory, setNewEqCategory] = useState("tractor")
   const [newEqPrice, setNewEqPrice] = useState("500")
+  const [listError, setListError] = useState("")
   const [submittingEq, setSubmittingEq] = useState(false)
 
   const loadData = async () => {
@@ -95,8 +77,7 @@ export default function AgriRentPage() {
       ])
       if (farmersRes.ok) {
         const fData = await farmersRes.json()
-        setFarmers(fData)
-        if (fData.length && !newOwnerId) setNewOwnerId(fData[0].id)
+        setVerifiedFarmersCount(fData.verifiedFarmersCount ?? 6)
       }
       if (eqRes.ok) {
         setEquipments(await eqRes.json())
@@ -111,7 +92,7 @@ export default function AgriRentPage() {
         )
       }
     } catch (error) {
-      console.error("Failed to load farmer database:", error)
+      console.error("Failed to load equipment database:", error)
     }
   }
 
@@ -126,20 +107,18 @@ export default function AgriRentPage() {
         !q ||
         eq.name.toLowerCase().includes(q) ||
         eq.location.toLowerCase().includes(q) ||
-        (eq.ownerName || "").toLowerCase().includes(q) ||
-        (eq.ownerPhone || "").toLowerCase().includes(q)
+        eq.category.toLowerCase().includes(q)
       const matchesCategory = selectedCategory === "all" || eq.category === selectedCategory
-      const matchesFarmer = selectedFarmerId === "all" || eq.ownerId === selectedFarmerId
-      return matchesSearch && matchesCategory && matchesFarmer
+      return matchesSearch && matchesCategory
     })
-  }, [equipments, searchQuery, selectedCategory, selectedFarmerId])
+  }, [equipments, searchQuery, selectedCategory])
 
   const handleBookEquipment = (equipment: Equipment) => {
     setSelectedEquipment(equipment)
     setBookingModalOpen(true)
   }
 
-  const handleSubmitBooking = async (data: BookingData) => {
+  const handleSubmitBooking = async (data: BookingData): Promise<FarmerConnection | null> => {
     const res = await fetch("/api/bookings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -155,13 +134,17 @@ export default function AgriRentPage() {
       }),
     })
     if (res.ok) {
+      const payload = await res.json()
       await loadData()
+      return payload.connection || null
     }
+    return null
   }
 
   const handleAddEquipment = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newOwnerId || !newEqName || !newEqPrice) return
+    if (!ownerPhone || !newEqName || !newEqPrice) return
+    setListError("")
     setSubmittingEq(true)
     try {
       const imageMap: Record<string, string> = {
@@ -175,7 +158,7 @@ export default function AgriRentPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ownerId: newOwnerId,
+          ownerPhone,
           name: newEqName,
           category: newEqCategory,
           pricePerHour: Number(newEqPrice),
@@ -183,10 +166,14 @@ export default function AgriRentPage() {
         }),
       })
       if (res.ok) {
+        setOwnerPhone("")
         setNewEqName("")
         setNewEqPrice("500")
         setListModalOpen(false)
         await loadData()
+      } else {
+        const err = await res.json().catch(() => ({}))
+        setListError(err.error || "Could not verify farmer phone number.")
       }
     } finally {
       setSubmittingEq(false)
@@ -212,14 +199,14 @@ export default function AgriRentPage() {
                 <div className="max-w-2xl">
                   <div className="inline-flex items-center gap-2 px-3 py-1 bg-primary/10 rounded-full text-primary text-sm font-medium mb-4">
                     <Sprout className="w-4 h-4" />
-                    {farmers.length} Verified Local Farmers Connected
+                    {verifiedFarmersCount} Verified Local Owners Connected
                   </div>
                   <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground leading-tight text-balance mb-4">
-                    Rent Farm Equipment Directly From Local Farmers
+                    Rent Farm Equipment When You Need It
                   </h1>
                   <p className="text-lg text-muted-foreground mb-6 text-pretty">
-                    Connect with verified farmers in your region for tractors, harvesters, arecanut sprayers,
-                    and agri-drones with instant phone and WhatsApp booking.
+                    Browse tractors, harvesters, sprayers, and agri-drones. Request the machine you need
+                    to unlock direct phone &amp; WhatsApp connection with the verified owner farmer.
                   </p>
                   <div className="flex flex-wrap gap-3">
                     <Button
@@ -236,82 +223,6 @@ export default function AgriRentPage() {
                     </Button>
                   </div>
                 </div>
-              </div>
-            </section>
-
-            {/* Verified Farmers Directory */}
-            <section className="mb-10">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
-                <div>
-                  <h2 className="text-2xl font-bold text-foreground">Verified Farmers ({farmers.length})</h2>
-                  <p className="text-muted-foreground">Select a farmer to filter their machinery or contact them directly</p>
-                </div>
-                {selectedFarmerId !== "all" && (
-                  <Button variant="outline" size="sm" onClick={() => setSelectedFarmerId("all")}>
-                    Show All Farmers
-                  </Button>
-                )}
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {farmers.map((farmer) => {
-                  const isSelected = selectedFarmerId === farmer.id
-                  return (
-                    <Card
-                      key={farmer.id}
-                      className={`transition-all ${isSelected ? "border-primary ring-2 ring-primary/20" : "border-border/60"}`}
-                    >
-                      <CardContent className="p-5 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-1.5 font-semibold text-foreground text-lg">
-                              <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-                              <span>{farmer.name}</span>
-                            </div>
-                            <div className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5">
-                              <MapPin className="w-3.5 h-3.5 shrink-0" />
-                              <span>{farmer.village}</span>
-                            </div>
-                          </div>
-                          <Badge variant="secondary">{farmer.equipmentCount ?? 2} items</Badge>
-                        </div>
-
-                        <div className="text-xs text-muted-foreground">
-                          <span className="font-medium text-foreground">Crops:</span> {farmer.crops}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                          <Phone className="w-3.5 h-3.5 text-primary" />
-                          <a href={`tel:${farmer.phone}`} className="hover:underline">
-                            {farmer.phone}
-                          </a>
-                        </div>
-
-                        <div className="flex gap-2 pt-1">
-                          <Button
-                            size="sm"
-                            variant={isSelected ? "default" : "outline"}
-                            className="flex-1"
-                            onClick={() => setSelectedFarmerId(isSelected ? "all" : farmer.id)}
-                          >
-                            {isSelected ? "Showing Items" : "View Equipment"}
-                          </Button>
-                          <Button size="sm" variant="secondary" asChild>
-                            <a
-                              href={`https://wa.me/${farmer.whatsappNumber}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="gap-1"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              WhatsApp
-                            </a>
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
               </div>
             </section>
 
@@ -355,7 +266,7 @@ export default function AgriRentPage() {
           <>
             <section className="mb-8">
               <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-2">Farmer Network Dashboard</h1>
-              <p className="text-muted-foreground">Track live bookings and rental performance across all verified farmers</p>
+              <p className="text-muted-foreground">Track active rentals and verified farmer connections</p>
             </section>
 
             {/* Stats Grid */}
@@ -381,7 +292,7 @@ export default function AgriRentPage() {
               />
               <StatCard
                 title="Verified Farmers"
-                value={farmers.length}
+                value={verifiedFarmersCount}
                 change={15}
                 icon={Users}
                 iconColor="text-chart-3"
@@ -446,7 +357,7 @@ export default function AgriRentPage() {
         )}
       </main>
 
-      {/* Booking Modal */}
+      {/* Booking & Farmer Connection Modal */}
       <BookingModal
         equipment={selectedEquipment}
         open={bookingModalOpen}
@@ -460,24 +371,25 @@ export default function AgriRentPage() {
           <DialogHeader>
             <DialogTitle>List Farmer Equipment</DialogTitle>
             <DialogDescription>
-              Publish machinery under any verified farmer profile in the database.
+              Verify with your registered farmer mobile number to publish machinery.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddEquipment} className="space-y-4">
+            {listError && (
+              <div className="text-sm text-destructive bg-destructive/10 p-2.5 rounded-md">
+                {listError}
+              </div>
+            )}
             <div className="space-y-2">
-              <Label>Farmer Owner</Label>
-              <Select value={newOwnerId} onValueChange={setNewOwnerId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select farmer" />
-                </SelectTrigger>
-                <SelectContent>
-                  {farmers.map((f) => (
-                    <SelectItem key={f.id} value={f.id}>
-                      {f.name} ({f.phone})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="ownerPhone">Registered Farmer Phone</Label>
+              <Input
+                id="ownerPhone"
+                type="tel"
+                placeholder="Enter your 10-digit registered mobile"
+                value={ownerPhone}
+                onChange={(e) => setOwnerPhone(e.target.value)}
+                required
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="newEqName">Equipment Name</Label>

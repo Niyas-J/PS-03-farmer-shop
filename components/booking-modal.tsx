@@ -12,19 +12,42 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { CalendarIcon, Clock, MapPin, Loader2, CheckCircle2, Phone } from "lucide-react"
+import {
+  CalendarIcon,
+  Clock,
+  MapPin,
+  Loader2,
+  CheckCircle2,
+  Phone,
+  MessageCircle,
+  ShieldCheck,
+  Sprout,
+  Award,
+} from "lucide-react"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import type { Equipment } from "./equipment-card"
+
+export interface FarmerConnection {
+  farmerName: string
+  phone: string
+  whatsappNumber: string
+  village: string
+  crops: string
+  experienceYears: number
+  verified: boolean
+  whatsappUrl: string
+}
 
 interface BookingModalProps {
   equipment: Equipment | null
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (booking: BookingData) => Promise<void>
+  onSubmit: (booking: BookingData) => Promise<FarmerConnection | null>
 }
 
 export interface BookingData {
@@ -60,7 +83,8 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
   const [phone, setPhone] = useState("")
   const [pickupLocation, setPickupLocation] = useState("")
   const [loading, setLoading] = useState(false)
-  const [success, setSuccess] = useState(false)
+  const [connection, setConnection] = useState<FarmerConnection | null>(null)
+  const [confirmedSummary, setConfirmedSummary] = useState("")
 
   if (!equipment) return null
 
@@ -68,13 +92,27 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
     ? Math.ceil(duration / 8) * equipment.pricePerDay
     : duration * equipment.pricePerHour
 
+  const resetAndClose = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setConnection(null)
+      setConfirmedSummary("")
+      setDate(undefined)
+      setStartTime("")
+      setDuration(2)
+      setName("")
+      setPhone("")
+      setPickupLocation("")
+    }
+    onOpenChange(nextOpen)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!date || !startTime || !name || !phone) return
 
     setLoading(true)
     try {
-      await onSubmit({
+      const conn = await onSubmit({
         equipmentId: equipment.id,
         equipmentName: equipment.name,
         date,
@@ -86,54 +124,100 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
         totalPrice,
       })
 
-      if (equipment.ownerWhatsapp) {
-        const msg = `Namaste ${equipment.ownerName || ""}! I booked your *${equipment.name}* for ${format(date, "yyyy-MM-dd")} at ${startTime} (${duration} hrs, Total ₹${totalPrice}). - ${name} (${phone})`
-        window.open(`https://wa.me/${equipment.ownerWhatsapp}?text=${encodeURIComponent(msg)}`, "_blank")
+      if (conn) {
+        setConfirmedSummary(`${format(date, "MMM d, yyyy")} at ${startTime} • ${duration} hr(s) • Total ₹${totalPrice}`)
+        setConnection(conn)
       }
-
-      setSuccess(true)
-      setTimeout(() => {
-        setSuccess(false)
-        onOpenChange(false)
-        setDate(undefined)
-        setStartTime("")
-        setDuration(2)
-        setName("")
-        setPhone("")
-        setPickupLocation("")
-      }, 2000)
-    } catch {
-      // Handle error
     } finally {
       setLoading(false)
     }
   }
 
-  if (success) {
+  if (connection) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={resetAndClose}>
         <DialogContent className="sm:max-w-md">
-          <div className="flex flex-col items-center justify-center py-12 gap-4">
-            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+          <div className="flex flex-col items-center text-center pt-2 pb-1 gap-2">
+            <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8 text-primary" />
             </div>
-            <h3 className="text-xl font-semibold text-foreground">Booking Confirmed!</h3>
-            <p className="text-muted-foreground text-center">
-              Saved booking for {equipment.name} with {equipment.ownerName} ({equipment.ownerPhone}).
+            <h3 className="text-xl font-bold text-foreground">Farmer Connection Unlocked</h3>
+            <p className="text-sm text-muted-foreground">
+              Your request for <span className="font-medium text-foreground">{equipment.name}</span> is confirmed.
             </p>
           </div>
+
+          <div className="p-4 rounded-xl bg-secondary/70 border border-border space-y-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-base text-foreground flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-primary" />
+                {connection.farmerName}
+              </span>
+              {connection.verified && (
+                <Badge variant="outline" className="border-primary/30 text-primary">
+                  Verified Farmer
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-foreground">
+              <Phone className="w-4 h-4 text-primary shrink-0" />
+              <span className="font-medium">Phone:</span>
+              <a href={`tel:${connection.phone}`} className="font-semibold text-primary hover:underline">
+                {connection.phone}
+              </a>
+            </div>
+
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <MapPin className="w-4 h-4 text-primary shrink-0" />
+              <span><strong className="text-foreground">Location:</strong> {connection.village}</span>
+            </div>
+
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Sprout className="w-4 h-4 text-primary shrink-0" />
+              <span><strong className="text-foreground">Farm Crops:</strong> {connection.crops}</span>
+            </div>
+
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Award className="w-4 h-4 text-primary shrink-0" />
+              <span><strong className="text-foreground">Experience:</strong> {connection.experienceYears} years</span>
+            </div>
+
+            <div className="pt-2 border-t border-border text-xs text-muted-foreground">
+              {confirmedSummary}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <Button asChild>
+              <a href={`tel:${connection.phone}`}>
+                <Phone className="w-4 h-4 mr-2" />
+                Call Farmer
+              </a>
+            </Button>
+            <Button variant="secondary" asChild>
+              <a href={connection.whatsappUrl} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="w-4 h-4 mr-2 text-primary" />
+                WhatsApp
+              </a>
+            </Button>
+          </div>
+
+          <Button variant="outline" className="w-full" onClick={() => resetAndClose(false)}>
+            Done
+          </Button>
         </DialogContent>
       </Dialog>
     )
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={resetAndClose}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-xl">Book Farmer Equipment</DialogTitle>
+          <DialogTitle className="text-xl">Request Equipment</DialogTitle>
           <DialogDescription>
-            Confirm rental directly with {equipment.ownerName || "owner farmer"}
+            Confirm the item you need to receive the owner farmer&apos;s direct connection details.
           </DialogDescription>
         </DialogHeader>
 
@@ -147,13 +231,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
             />
             <div className="flex-1">
               <h4 className="font-semibold text-foreground">{equipment.name}</h4>
-              {equipment.ownerName && (
-                <div className="flex items-center gap-1.5 text-sm text-foreground mt-1">
-                  <Phone className="w-3.5 h-3.5 text-primary" />
-                  <span>{equipment.ownerName} ({equipment.ownerPhone})</span>
-                </div>
-              )}
-              <div className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5">
+              <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
                 <MapPin className="w-3.5 h-3.5" />
                 {equipment.location}
               </div>
@@ -240,7 +318,7 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
               <Label htmlFor="name">Your Name</Label>
               <Input
                 id="name"
-                placeholder="Farmer / Renter Name"
+                placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -284,12 +362,12 @@ export function BookingModal({ equipment, open, onOpenChange, onSubmit }: Bookin
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" onClick={() => resetAndClose(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={!date || !startTime || !name || !phone || loading}>
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {loading ? "Saving..." : "Confirm & Message Farmer"}
+              {loading ? "Connecting..." : "Confirm Item & Connect"}
             </Button>
           </DialogFooter>
         </form>

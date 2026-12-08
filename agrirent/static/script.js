@@ -1,9 +1,8 @@
 // script.js
 
 let map;
-let userPos = { lat: 12.6900, lng: 75.2500 }; // Default: Dakshina Kannada / Puttur-Sullia belt
+let userPos = { lat: 12.6900, lng: 75.2500 }; // Default: Dakshina Kannada farming belt
 let userMarker = null;
-let farmers = Array.isArray(window.INITIAL_FARMERS) ? window.INITIAL_FARMERS : [];
 let equipments = Array.isArray(window.INITIAL_EQUIPMENTS) ? window.INITIAL_EQUIPMENTS : [];
 let markers = [];
 let markerCluster = null;
@@ -26,17 +25,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function loadDatabaseState() {
     try {
-        const [farmersRes, eqRes] = await Promise.all([
-            fetch('/api/farmers'),
-            fetch('/api/equipments')
-        ]);
-        if (farmersRes.ok) farmers = await farmersRes.json();
+        const eqRes = await fetch('/api/equipments');
         if (eqRes.ok) equipments = await eqRes.json();
     } catch (err) {
-        console.warn('Using initial server-rendered database state:', err);
+        console.warn('Using initial server-rendered equipment list:', err);
     }
 
-    renderFarmerCards(farmers);
     calculateDistances();
     applyFilters();
     setupFilters();
@@ -118,61 +112,6 @@ function calculateDistances() {
     equipments.sort((a, b) => a.distance - b.distance);
 }
 
-function renderFarmerCards(items) {
-    const container = document.getElementById('farmersList');
-    const countEl = document.getElementById('farmerCount');
-    if (countEl) countEl.textContent = items.length;
-    if (!container) return;
-
-    const selectedFarmerId = document.getElementById('farmerFilter')?.value || 'All';
-    container.innerHTML = '';
-
-    items.forEach(f => {
-        const isSelected = String(selectedFarmerId) === String(f.id);
-        const card = document.createElement('div');
-        card.className = `farmer-card ${isSelected ? 'farmer-card-active' : ''}`;
-        card.innerHTML = `
-            <div class="farmer-card-header">
-                <div>
-                    <div class="farmer-name">
-                        <i class="fa-solid fa-circle-check" style="color: var(--dark-green);"></i>
-                        <span>${escapeHtml(f.name)}</span>
-                    </div>
-                    <div class="farmer-village"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(f.village)}</div>
-                </div>
-                <span class="farmer-eq-badge">${f.equipment_count} items</span>
-            </div>
-            <div class="farmer-crops"><i class="fa-solid fa-seedling"></i> ${escapeHtml(f.crops)}</div>
-            <div class="farmer-phone"><i class="fa-solid fa-phone"></i> <a href="tel:${escapeHtml(f.phone)}">${escapeHtml(f.phone)}</a></div>
-            <div class="farmer-card-actions">
-                <button class="btn-secondary" onclick="selectFarmerFilter('${f.id}')">
-                    ${isSelected ? 'Showing Items' : 'View Equipment'}
-                </button>
-                <a class="btn-whatsapp" href="https://wa.me/${encodeURIComponent(f.whatsapp_number)}" target="_blank" rel="noopener">
-                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
-                </a>
-            </div>
-        `;
-        container.appendChild(card);
-    });
-}
-
-function selectFarmerFilter(farmerId) {
-    const farmerFilter = document.getElementById('farmerFilter');
-    const clearBtn = document.getElementById('clearFarmerFilterBtn');
-    if (farmerFilter) {
-        farmerFilter.value = String(farmerId);
-    }
-    if (clearBtn) {
-        clearBtn.style.display = farmerId === 'All' ? 'none' : 'inline-flex';
-    }
-    renderFarmerCards(farmers);
-    applyFilters();
-    if (farmerId !== 'All') {
-        document.getElementById('equipments')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-}
-
 function renderMapMarkers() {
     if (typeof google === 'undefined' || !map) return;
 
@@ -189,7 +128,7 @@ function renderMapMarkers() {
         const marker = new google.maps.Marker({
             position: pos,
             map: map,
-            title: `${eq.name} (${eq.farmer_name})`,
+            title: eq.name,
             icon: `https://maps.google.com/mapfiles/ms/icons/${iconColor}-dot.png`
         });
 
@@ -199,14 +138,13 @@ function renderMapMarkers() {
                     <img src="${eq.image}" class="info-img" alt="${escapeHtml(eq.name)}">
                     <h3 style="margin-bottom:5px;">${escapeHtml(eq.name)}</h3>
                     <p style="font-size: 0.9em; margin-bottom:5px;">
-                        <b>Farmer:</b> ${escapeHtml(eq.farmer_name)}<br>
-                        <b>Phone:</b> ${escapeHtml(eq.farmer_phone)}<br>
+                        <b>Area:</b> ${escapeHtml(eq.location)}<br>
                         <b>Price:</b> ₹${eq.price}/${eq.unit || 'hour'}<br>
                         <b>Dist:</b> ${(eq.distance || 0).toFixed(1)} km
                     </p>
                     <p class="card-status ${eq.availability === 'Available' ? 'status-available' : 'status-booked'}">${eq.availability}</p>
                     ${eq.availability === 'Available' ?
-                    `<button class="btn-primary" style="padding: 5px 10px; width: 100%; margin-top:5px;" onclick="openModal(${eq.id})">Book Now</button>`
+                    `<button class="btn-primary" style="padding: 5px 10px; width: 100%; margin-top:5px;" onclick="openModal(${eq.id})">Book &amp; Connect</button>`
                     : ''}
                 </div>
             `;
@@ -245,29 +183,13 @@ function renderEquipmentCards(items) {
                 <h3 class="card-title">${escapeHtml(eq.name)}</h3>
                 <p class="card-status ${isAvail ? 'status-available' : 'status-booked'}">${eq.availability}</p>
                 <div class="card-desc">${escapeHtml(eq.description)}</div>
-
-                <div class="card-owner-box">
-                    <div class="owner-row">
-                        <i class="fa-solid fa-user-check" style="color: var(--dark-green);"></i>
-                        <strong>${escapeHtml(eq.farmer_name)}</strong>
-                        <span class="verified-pill">Verified</span>
-                    </div>
-                    <div class="owner-meta"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(eq.farmer_village || eq.location)}</div>
-                    <div class="owner-meta">
-                        <i class="fa-solid fa-phone"></i>
-                        <a href="tel:${escapeHtml(eq.farmer_phone)}">${escapeHtml(eq.farmer_phone)}</a>
-                    </div>
+                <div class="owner-meta" style="margin-bottom: 10px;">
+                    <i class="fa-solid fa-location-dot"></i> ${escapeHtml(eq.location)}
                 </div>
-
                 <div class="card-price">₹${eq.price} / ${escapeHtml(eq.unit || 'hour')}</div>
-                <div class="card-actions-row">
-                    <button class="btn-primary" style="flex:1;" ${!isAvail ? 'disabled' : ''} onclick="openModal(${eq.id})">
-                        ${isAvail ? 'Book Now' : 'Currently Booked'}
-                    </button>
-                    <a class="btn-whatsapp" href="https://wa.me/${encodeURIComponent(eq.farmer_whatsapp)}" target="_blank" rel="noopener" title="Message ${escapeHtml(eq.farmer_name)} on WhatsApp">
-                        <i class="fa-brands fa-whatsapp"></i>
-                    </a>
-                </div>
+                <button class="btn-primary btn-block" ${!isAvail ? 'disabled' : ''} onclick="openModal(${eq.id})">
+                    ${isAvail ? 'Book &amp; Connect' : 'Currently Booked'}
+                </button>
             </div>
         `;
         list.appendChild(card);
@@ -277,18 +199,15 @@ function renderEquipmentCards(items) {
 function applyFilters() {
     const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
     const cat = document.getElementById('categoryFilter')?.value || 'All';
-    const farmerId = document.getElementById('farmerFilter')?.value || 'All';
 
     const filtered = equipments.filter(eq => {
         const matchesSearch = !query ||
             eq.name.toLowerCase().includes(query) ||
             eq.category.toLowerCase().includes(query) ||
-            (eq.farmer_name || '').toLowerCase().includes(query) ||
-            (eq.farmer_phone || '').toLowerCase().includes(query) ||
-            (eq.farmer_village || '').toLowerCase().includes(query);
+            (eq.location || '').toLowerCase().includes(query) ||
+            (eq.description || '').toLowerCase().includes(query);
         const matchesCat = cat === 'All' || eq.category === cat;
-        const matchesFarmer = farmerId === 'All' || String(eq.farmer_id) === String(farmerId);
-        return matchesSearch && matchesCat && matchesFarmer;
+        return matchesSearch && matchesCat;
     });
 
     renderEquipmentCards(filtered);
@@ -301,16 +220,9 @@ function setupFilters() {
 
     const searchInput = document.getElementById('searchInput');
     const catFilter = document.getElementById('categoryFilter');
-    const farmerFilter = document.getElementById('farmerFilter');
 
     searchInput?.addEventListener('input', applyFilters);
     catFilter?.addEventListener('change', applyFilters);
-    farmerFilter?.addEventListener('change', () => {
-        const clearBtn = document.getElementById('clearFarmerFilterBtn');
-        if (clearBtn) clearBtn.style.display = farmerFilter.value === 'All' ? 'none' : 'inline-flex';
-        renderFarmerCards(farmers);
-        applyFilters();
-    });
 }
 
 function findNearest() {
@@ -321,7 +233,7 @@ function findNearest() {
         map.panTo(nearest.marker.getPosition());
         google.maps.event.trigger(nearest.marker, 'click');
     } else {
-        alert(`Nearest available equipment: ${nearest.name} owned by ${nearest.farmer_name} (${nearest.farmer_phone}) - ${(nearest.distance || 0).toFixed(1)} km away.`);
+        openModal(nearest.id);
     }
 }
 
@@ -329,13 +241,14 @@ function openModal(eqId) {
     const eq = equipments.find(item => Number(item.id) === Number(eqId));
     if (!eq) return;
 
+    document.getElementById('bookingFormSection').style.display = 'block';
+    document.getElementById('connectionDetailsSection').style.display = 'none';
+
     document.getElementById('modalEquipmentId').value = eq.id;
     document.getElementById('modalEquipmentName').value = eq.name;
     document.getElementById('modalBasePrice').value = eq.price;
     document.getElementById('modalEquipmentUnit').value = eq.unit || 'hour';
-    document.getElementById('modalOwnerWhatsapp').value = eq.farmer_whatsapp;
-    document.getElementById('modalTitle').textContent = `Book: ${eq.name}`;
-    document.getElementById('modalOwnerInfo').textContent = `Owner Farmer: ${eq.farmer_name} (${eq.farmer_phone}) • ${eq.farmer_village}`;
+    document.getElementById('modalTitle').textContent = `Request: ${eq.name}`;
     document.getElementById('modalUnitLabel').textContent = `${eq.unit || 'hour'}s`;
 
     updateModalPrice();
@@ -355,7 +268,6 @@ function closeModal() {
 
 async function submitBooking() {
     const eqId = document.getElementById('modalEquipmentId').value;
-    const eqName = document.getElementById('modalEquipmentName').value;
     const customerName = document.getElementById('customerName').value.trim();
     const customerPhone = document.getElementById('customerPhone').value.trim();
     const date = document.getElementById('bookDate').value;
@@ -391,12 +303,26 @@ async function submitBooking() {
             return;
         }
 
-        alert(`Booking #${data.booking.id} saved in database for ${eqName}! Opening WhatsApp to ${data.booking.owner_name} (${data.booking.owner_phone}).`);
-        if (data.whatsapp_url) {
-            window.open(data.whatsapp_url, '_blank');
-        }
+        const conn = data.connection;
+        const bk = data.booking;
 
-        closeModal();
+        document.getElementById('connBookingMeta').textContent = `Booking #${bk.id} confirmed for ${bk.equipment_name}`;
+        document.getElementById('connFarmerName').textContent = conn.farmerName;
+        const phoneLink = document.getElementById('connPhoneLink');
+        phoneLink.textContent = conn.phone;
+        phoneLink.href = conn.telUrl;
+        document.getElementById('connVillage').textContent = conn.village;
+        document.getElementById('connCrops').textContent = conn.crops;
+        document.getElementById('connExperience').textContent = `${conn.experienceYears} years farming experience`;
+        document.getElementById('connScheduleSummary').textContent =
+            `${bk.booking_date} at ${bk.booking_time} • ${bk.duration_hours} ${bk.equipment_unit}(s) • Total ₹${bk.total_price}`;
+
+        document.getElementById('connCallBtn').href = conn.telUrl;
+        document.getElementById('connWhatsappBtn').href = conn.whatsappUrl;
+
+        document.getElementById('bookingFormSection').style.display = 'none';
+        document.getElementById('connectionDetailsSection').style.display = 'block';
+
         await loadDatabaseState();
     } catch (err) {
         console.error(err);

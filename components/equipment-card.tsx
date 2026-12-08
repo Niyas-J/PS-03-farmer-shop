@@ -3,7 +3,7 @@
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Star, MapPin, Clock, Phone, ShieldCheck, MessageCircle } from "lucide-react"
+import { Star, MapPin, Clock } from "lucide-react"
 
 export interface Equipment {
   id: string
@@ -17,12 +17,6 @@ export interface Equipment {
   available: boolean
   image: string
   features: string[]
-  ownerId?: string
-  ownerName?: string
-  ownerPhone?: string
-  ownerWhatsapp?: string
-  ownerLocation?: string
-  ownerVerified?: boolean
 }
 
 interface EquipmentCardProps {
@@ -65,30 +59,6 @@ export function EquipmentCard({ equipment, onBook }: EquipmentCardProps) {
           <span>{equipment.location}</span>
         </div>
 
-        {equipment.ownerName && (
-          <div className="p-2.5 mb-3 rounded-lg bg-secondary/70 border border-border/60 text-sm space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-primary" />
-                {equipment.ownerName}
-              </span>
-              {equipment.ownerVerified && (
-                <Badge variant="outline" className="text-[11px] border-primary/30 text-primary">
-                  Verified Farmer
-                </Badge>
-              )}
-            </div>
-            {equipment.ownerPhone && (
-              <div className="flex items-center gap-1.5 text-muted-foreground">
-                <Phone className="w-3.5 h-3.5 text-primary" />
-                <a href={`tel:${equipment.ownerPhone}`} className="font-medium text-foreground hover:underline">
-                  {equipment.ownerPhone}
-                </a>
-              </div>
-            )}
-          </div>
-        )}
-
         <div className="flex flex-wrap gap-1.5 mb-4">
           {equipment.features.slice(0, 3).map((feature) => (
             <span
@@ -111,25 +81,14 @@ export function EquipmentCard({ equipment, onBook }: EquipmentCardProps) {
           </div>
         </div>
       </CardContent>
-      <CardFooter className="p-5 pt-0 flex gap-2">
+      <CardFooter className="p-5 pt-0">
         <Button
-          className="flex-1"
+          className="w-full"
           onClick={() => onBook(equipment)}
           disabled={!equipment.available}
         >
-          {equipment.available ? "Book Now" : "Not Available"}
+          {equipment.available ? "Book & Connect" : "Not Available"}
         </Button>
-        {equipment.ownerWhatsapp && (
-          <Button variant="outline" size="icon" asChild title={`WhatsApp ${equipment.ownerName}`}>
-            <a
-              href={`https://wa.me/${equipment.ownerWhatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <MessageCircle className="w-4 h-4 text-primary" />
-            </a>
-          </Button>
-        )}
       </CardFooter>
     </Card>
   )

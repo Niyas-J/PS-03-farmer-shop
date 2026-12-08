@@ -56,7 +56,6 @@ class Equipment(db.Model):
     bookings = db.relationship('Booking', backref='equipment', lazy='dynamic')
     
     def to_dict(self):
-        owner = self.owner
         return {
             'id': self.id,
             'name': self.name,
@@ -69,13 +68,6 @@ class Equipment(db.Model):
             'available': self.available,
             'image': self.image_url,
             'features': self.features or [],
-            'ownerId': self.owner_id,
-            'ownerName': owner.name if owner else 'Local Farmer',
-            'ownerPhone': owner.phone if owner else '',
-            'ownerWhatsapp': owner.whatsapp_number if owner else '',
-            'ownerLocation': owner.village if owner else self.location,
-            'ownerCrops': owner.crops if owner else '',
-            'ownerVerified': bool(owner.verified) if owner else False,
         }
 
 
@@ -141,6 +133,9 @@ class Booking(db.Model):
             'equipmentImage': eq.image_url if eq else '',
             'ownerName': owner.name if owner else 'Local Farmer',
             'ownerPhone': owner.phone if owner else '',
+            'ownerWhatsapp': owner.whatsapp_number if owner else '',
+            'ownerVillage': owner.village if owner else (eq.location if eq else ''),
+            'ownerCrops': owner.crops if owner else '',
             'customerName': self.customer_name,
             'customerPhone': self.customer_phone,
             'date': self.booking_date.isoformat(),
@@ -158,9 +153,9 @@ class Booking(db.Model):
 
 @app.route('/api/farmers', methods=['GET'])
 def get_farmers():
-    """Return all registered real farmers."""
-    farmers = User.query.order_by(User.created_at.asc()).all()
-    return jsonify([f.to_dict() for f in farmers])
+    """Return verified farmer count without exposing names/phones publicly."""
+    count = User.query.filter_by(role='owner').count()
+    return jsonify({'verifiedFarmersCount': count})
 
 
 @app.route('/api/farmers', methods=['POST'])
